@@ -9,15 +9,22 @@ const server = new WebSocketServer({
 const rotation = { x: 0, y: 0 }
 const players = { x: null, y: null }
 const ball = {
-  position: { x: 0, y: 0, z: 0.24 },
+  position: { x: -1.55, y: -1.05, z: 0.2 },
   velocity: { x: 0, y: 0, z: 0 },
   rotation: { x: 0, y: 0, z: 0 },
   falling: false,
+  won: false,
 }
 const plateHalfWidth = 2
 const plateHalfHeight = 1.5
-const ballRadius = 0.24
+const ballRadius = 0.2
 const gravity = 9.81
+const goal = { x: 1.5, y: 1.05, radius: 0.36 }
+const mazeWalls = [
+  { x: -0.9, y: -0.425, width: 0.12, height: 2.15 },
+  { x: 0, y: 0.475, width: 0.12, height: 2.05 },
+  { x: 0.9, y: -0.425, width: 0.12, height: 2.15 },
+]
 
 function rotateFromPlate(x, y, z) {
   const cosX = Math.cos(rotation.x)
@@ -33,10 +40,13 @@ function rotateFromPlate(x, y, z) {
 }
 
 function sendSceneState() {
+  const position = ball.falling
+    ? ball.position
+    : rotateFromPlate(ball.position.x, ball.position.y, ballRadius)
   const state = JSON.stringify({
     type: 'plate-state',
     rotation,
-    ball: { position: ball.position, rotation: ball.rotation },
+    ball: { position, rotation: ball.rotation, won: ball.won },
   })
   for (const client of server.clients) {
     if (client.readyState === WebSocket.OPEN) client.send(state)
@@ -68,7 +78,11 @@ server.on('connection', (socket) => {
   socket.send(JSON.stringify({
     type: 'plate-state',
     rotation,
-    ball: { position: ball.position, rotation: ball.rotation },
+    ball: {
+      position: rotateFromPlate(ball.position.x, ball.position.y, ballRadius),
+      rotation: ball.rotation,
+      won: ball.won,
+    },
   }))
   sendPlayerState()
 
@@ -164,7 +178,7 @@ setInterval(() => {
   const delta = Math.min((now - previousPhysicsTime) / 1000, 0.05)
   previousPhysicsTime = now
 
-  if (!ball.falling) {
+  if (!ball.falling && !ball.won) {
     const accelerationX = (5 / 7) * gravity * Math.sin(rotation.y)
     const accelerationY = -(5 / 7) * gravity * Math.sin(rotation.x) * Math.cos(rotation.y)
     ball.velocity.x = (ball.velocity.x + accelerationX * delta) * 0.998
@@ -174,9 +188,63 @@ setInterval(() => {
     ball.rotation.x += ball.velocity.y * delta / ballRadius
     ball.rotation.y -= ball.velocity.x * delta / ballRadius
 
+    for (const wall of mazeWalls) {
+      const nearestX = Math.max(
+        wall.x - wall.width / 2,
+        Math.min(ball.position.x, wall.x + wall.width / 2),
+      )
+      const nearestY = Math.max(
+        wall.y - wall.height / 2,
+        Math.min(ball.position.y, wall.y + wall.height / 2),
+      )
+      let normalX = ball.position.x - nearestX
+      let normalY = ball.position.y - nearestY
+      const distance = Math.hypot(normalX, normalY)
+      if (distance >= ballRadius) continue
+
+      let penetration = ballRadius - distance
+      if (distance === 0) {
+        const pushX = wall.width / 2 + ballRadius - Math.abs(ball.position.x - wall.x)
+        const pushY = wall.height / 2 + ballRadius - Math.abs(ball.position.y - wall.y)
+        if (pushX < pushY) {
+          normalX = ball.position.x < wall.x ? -1 : 1
+          normalY = 0
+          penetration = pushX
+        } else {
+          normalX = 0
+          normalY = ball.position.y < wall.y ? -1 : 1
+          penetration = pushY
+        }
+      } else {
+        normalX /= distance
+        normalY /= distance
+      }
+
+      ball.position.x += normalX * penetration
+      ball.position.y += normalY * penetration
+      const velocityIntoWall = ball.velocity.x * normalX + ball.velocity.y * normalY
+      if (velocityIntoWall < 0) {
+        ball.velocity.x -= velocityIntoWall * normalX
+        ball.velocity.y -= velocityIntoWall * normalY
+      }
+    }
+
     if (
-      Math.abs(ball.position.x) >= plateHalfWidth - ballRadius ||
-      Math.abs(ball.position.y) >= plateHalfHeight - ballRadius
+      Math.hypot(ball.position.x - goal.x, ball.position.y - goal.y) <=
+      goal.radius - ballRadius
+    ) {
+      Object.assign(ball.position, rotateFromPlate(ball.position.x, ball.position.y, ballRadius))
+      Object.assign(ball.velocity, rotateFromPlate(ball.velocity.x, ball.velocity.y, 0))
+      ball.falling = true
+      ball.won = true
+    }
+
+    if (
+      !ball.won &&
+      (
+        Math.abs(ball.position.x) >= plateHalfWidth - ballRadius ||
+        Math.abs(ball.position.y) >= plateHalfHeight - ballRadius
+      )
     ) {
       const worldPosition = rotateFromPlate(ball.position.x, ball.position.y, ballRadius)
       const worldVelocity = rotateFromPlate(ball.velocity.x, ball.velocity.y, 0)
@@ -184,7 +252,7 @@ setInterval(() => {
       Object.assign(ball.velocity, worldVelocity)
       ball.falling = true
     }
-  } else {
+  } else if (ball.falling) {
     ball.velocity.z -= gravity * delta
     ball.position.x += ball.velocity.x * delta
     ball.position.y += ball.velocity.y * delta
@@ -192,9 +260,9 @@ setInterval(() => {
     ball.rotation.x += ball.velocity.y * delta / ballRadius
     ball.rotation.y -= ball.velocity.x * delta / ballRadius
 
-    if (ball.position.z < -5) {
-      ball.position.x = 0
-      ball.position.y = 0
+    if (ball.position.z < -5 && !ball.won) {
+      ball.position.x = -1.55
+      ball.position.y = -1.05
       ball.position.z = ballRadius
       ball.velocity.x = 0
       ball.velocity.y = 0

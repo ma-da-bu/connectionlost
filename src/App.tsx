@@ -15,7 +15,15 @@ type Players = Record<Axis, string | null>
 type BallState = {
   position: { x: number; y: number; z: number }
   rotation: { x: number; y: number; z: number }
+  won: boolean
 }
+
+const mazeWalls = [
+  { x: -0.9, y: -0.425, width: 0.12, height: 2.15 },
+  { x: 0, y: 0.475, width: 0.12, height: 2.05 },
+  { x: 0.9, y: -0.425, width: 0.12, height: 2.15 },
+]
+const goal = { x: 1.5, y: 1.05, radius: 0.36 }
 
 function App() {
   const [name, setName] = useState('')
@@ -29,11 +37,13 @@ function App() {
   const sceneContainerRef = useRef<HTMLDivElement | null>(null)
   const plateRef = useRef<THREE.Group | null>(null)
   const ballRef = useRef<THREE.Mesh | null>(null)
-  const rotationRef = useRef({ x: 0.3, y: 0.4 })
+  const rotationRef = useRef({ x: 0, y: 0 })
   const ballStateRef = useRef<BallState>({
-    position: { x: 0, y: 0, z: 0.24 },
+    position: { x: -1.55, y: -1.05, z: 0.2 },
     rotation: { x: 0, y: 0, z: 0 },
+    won: false,
   })
+  const [won, setWon] = useState(false)
 
   useEffect(() => {
     const socket = new WebSocket(
@@ -58,10 +68,12 @@ function App() {
           Number.isFinite(message.ball?.position?.z) &&
           Number.isFinite(message.ball?.rotation?.x) &&
           Number.isFinite(message.ball?.rotation?.y) &&
-          Number.isFinite(message.ball?.rotation?.z)
+          Number.isFinite(message.ball?.rotation?.z) &&
+          typeof message.ball?.won === 'boolean'
         ) {
           rotationRef.current = message.rotation
           ballStateRef.current = message.ball
+          setWon(message.ball.won)
           plateRef.current?.rotation.set(message.rotation.x, message.rotation.y, 0)
           ballRef.current?.position.set(
             message.ball.position.x,
@@ -153,18 +165,38 @@ function App() {
     plateRef.current = plate
     plate.rotation.set(rotationRef.current.x, rotationRef.current.y, 0)
 
-    const plateGeometry = new THREE.BoxGeometry(4, 3, 0.14)
+    const plateShape = new THREE.Shape()
+    plateShape.moveTo(-2, -1.5)
+    plateShape.lineTo(2, -1.5)
+    plateShape.lineTo(2, 1.5)
+    plateShape.lineTo(-2, 1.5)
+    plateShape.closePath()
+    const holePath = new THREE.Path()
+    holePath.absellipse(
+      goal.x,
+      goal.y,
+      goal.radius,
+      goal.radius,
+      0,
+      Math.PI * 2,
+      true,
+    )
+    plateShape.holes.push(holePath)
+    const plateGeometry = new THREE.ExtrudeGeometry(plateShape, {
+      depth: 0.14,
+      bevelEnabled: false,
+    })
+    plateGeometry.translate(0, 0, -0.14)
     const plateMaterial = new THREE.MeshStandardMaterial({
       color: '#69b7ff',
       roughness: 0.8,
       metalness: 0.05,
     })
     const surface = new THREE.Mesh(plateGeometry, plateMaterial)
-    surface.position.z = -0.07
     surface.receiveShadow = true
     plate.add(surface)
 
-    const ballGeometry = new THREE.SphereGeometry(0.24, 32, 24)
+    const ballGeometry = new THREE.SphereGeometry(0.2, 32, 24)
     const ballMaterial = new THREE.MeshStandardMaterial({
       color: '#ff9f43',
       roughness: 0.35,
@@ -185,6 +217,40 @@ function App() {
     scene.add(ball)
     ballRef.current = ball
 
+    const wallMaterial = new THREE.MeshStandardMaterial({
+      color: '#f4d28b',
+      roughness: 0.8,
+    })
+    const wallGeometries: THREE.BoxGeometry[] = []
+    for (const wall of mazeWalls) {
+      const geometry = new THREE.BoxGeometry(wall.width, wall.height, 0.22)
+      const mesh = new THREE.Mesh(geometry, wallMaterial)
+      mesh.position.set(wall.x, wall.y, 0.11)
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      plate.add(mesh)
+      wallGeometries.push(geometry)
+    }
+
+    const goalGeometry = new THREE.CircleGeometry(goal.radius, 48)
+    const goalMaterial = new THREE.MeshBasicMaterial({ color: '#101827' })
+    const goalHole = new THREE.Mesh(goalGeometry, goalMaterial)
+    goalHole.position.set(goal.x, goal.y, -0.145)
+    plate.add(goalHole)
+
+    const goalRingGeometry = new THREE.RingGeometry(
+      goal.radius,
+      goal.radius + 0.055,
+      48,
+    )
+    const goalRingMaterial = new THREE.MeshStandardMaterial({
+      color: '#f0d166',
+      side: THREE.DoubleSide,
+    })
+    const goalRing = new THREE.Mesh(goalRingGeometry, goalRingMaterial)
+    goalRing.position.set(goal.x, goal.y, 0.012)
+    plate.add(goalRing)
+
     scene.add(new THREE.AmbientLight(0xffffff, 1.5))
 
     const light = new THREE.DirectionalLight(0xffffff, 3)
@@ -199,7 +265,7 @@ function App() {
       camera.aspect = width / height
       camera.updateProjectionMatrix()
       camera.position.z = Math.max(
-        6,
+        3.8,
         4.2 / (2 * Math.tan(Math.PI / 8) * (width / height)),
       )
       renderer.setSize(width, height)
@@ -224,6 +290,12 @@ function App() {
       plateMaterial.dispose()
       ballGeometry.dispose()
       ballMaterial.dispose()
+      wallGeometries.forEach((geometry) => geometry.dispose())
+      wallMaterial.dispose()
+      goalGeometry.dispose()
+      goalMaterial.dispose()
+      goalRingGeometry.dispose()
+      goalRingMaterial.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     }
@@ -294,14 +366,19 @@ function App() {
         </button>
       </form>
 
-      <h2>Kugel auf der Platte</h2>
+      <h2>Labyrinth</h2>
       <div
         ref={sceneContainerRef}
         className="three-scene"
         role="img"
-        aria-label="Kugel rollt physikalisch auf einer von zwei Personen kippbaren Platte"
+        aria-label="Physikalisches Kugellabyrinth mit einem Zielloch"
       />
-      <p className="scene-hint">Neigt die Platte gemeinsam und beobachtet, wie die Kugel rollt und herunterfällt.</p>
+      <p className="scene-hint">
+        Steuert die Kugel gemeinsam vom Start unten links durch das Labyrinth bis zum Loch oben rechts.
+      </p>
+      <p className={won ? 'game-status game-won' : 'game-status'} role="status" aria-live="polite">
+        {won ? 'Gewonnen! Die Kugel ist im Loch.' : 'Ziel: die Kugel ins Loch rollen.'}
+      </p>
       <section className="plate-players" aria-label="Steuerplätze für die Platte">
         <div className="plate-player">
           <div>
