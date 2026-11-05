@@ -6,8 +6,42 @@ const server = new WebSocketServer({
   maxPayload: 16 * 1024,
 })
 
-const rotation = { x: 0.3, y: 0.4 }
+const rotation = { x: 0, y: 0 }
 const players = { x: null, y: null }
+const ball = {
+  position: { x: 0, y: 0, z: 0.24 },
+  velocity: { x: 0, y: 0, z: 0 },
+  rotation: { x: 0, y: 0, z: 0 },
+  falling: false,
+}
+const plateHalfWidth = 2
+const plateHalfHeight = 1.5
+const ballRadius = 0.24
+const gravity = 9.81
+
+function rotateFromPlate(x, y, z) {
+  const cosX = Math.cos(rotation.x)
+  const sinX = Math.sin(rotation.x)
+  const cosY = Math.cos(rotation.y)
+  const sinY = Math.sin(rotation.y)
+
+  return {
+    x: cosY * x + sinY * sinX * y + sinY * cosX * z,
+    y: cosX * y - sinX * z,
+    z: -sinY * x + cosY * sinX * y + cosY * cosX * z,
+  }
+}
+
+function sendSceneState() {
+  const state = JSON.stringify({
+    type: 'plate-state',
+    rotation,
+    ball: { position: ball.position, rotation: ball.rotation },
+  })
+  for (const client of server.clients) {
+    if (client.readyState === WebSocket.OPEN) client.send(state)
+  }
+}
 
 function sendPlayerState() {
   for (const client of server.clients) {
@@ -19,7 +53,7 @@ function sendPlayerState() {
         ? 'y'
         : null
     client.send(JSON.stringify({
-      type: 'cube-players',
+      type: 'plate-players',
       players: {
         x: players.x?.name ?? null,
         y: players.y?.name ?? null,
@@ -31,7 +65,11 @@ function sendPlayerState() {
 
 server.on('connection', (socket) => {
   socket.on('error', console.error)
-  socket.send(JSON.stringify({ type: 'cube', rotation }))
+  socket.send(JSON.stringify({
+    type: 'plate-state',
+    rotation,
+    ball: { position: ball.position, rotation: ball.rotation },
+  }))
   sendPlayerState()
 
   socket.on('message', (raw) => {
@@ -43,7 +81,7 @@ server.on('connection', (socket) => {
       return
     }
 
-    if (data?.type === 'cube-join') {
+    if (data?.type === 'plate-join') {
       if (
         (data.axis !== 'x' && data.axis !== 'y') ||
         typeof data.name !== 'string'
@@ -52,7 +90,7 @@ server.on('connection', (socket) => {
       const name = data.name.trim().slice(0, 30)
       if (!name) {
         socket.send(JSON.stringify({
-          type: 'cube-join-error',
+          type: 'plate-join-error',
           text: 'Bitte gib zuerst deinen Namen ein.',
         }))
         return
@@ -61,7 +99,7 @@ server.on('connection', (socket) => {
       if (players.x?.socket === socket || players.y?.socket === socket) return
       if (players[data.axis]) {
         socket.send(JSON.stringify({
-          type: 'cube-join-error',
+          type: 'plate-join-error',
           text: `Der Platz für die ${data.axis.toUpperCase()}-Achse ist bereits belegt.`,
         }))
         return
@@ -72,17 +110,17 @@ server.on('connection', (socket) => {
       return
     }
 
-    if (data?.type === 'cube-tilt') {
+    if (data?.type === 'plate-tilt') {
       if (
         (data.axis !== 'x' && data.axis !== 'y') ||
         (data.direction !== -1 && data.direction !== 1) ||
         players[data.axis]?.socket !== socket
       ) return
-      rotation[data.axis] += data.direction * Math.PI / 12
-      const update = JSON.stringify({ type: 'cube', rotation })
-      for (const client of server.clients) {
-        if (client.readyState === WebSocket.OPEN) client.send(update)
-      }
+      rotation[data.axis] = Math.max(
+        -0.7,
+        Math.min(0.7, rotation[data.axis] + data.direction * Math.PI / 36),
+      )
+      sendSceneState()
       return
     }
 
@@ -117,6 +155,62 @@ server.on('connection', (socket) => {
     if (changed) sendPlayerState()
   })
 })
+
+let previousPhysicsTime = Date.now()
+let lastBroadcastTime = 0
+
+setInterval(() => {
+  const now = Date.now()
+  const delta = Math.min((now - previousPhysicsTime) / 1000, 0.05)
+  previousPhysicsTime = now
+
+  if (!ball.falling) {
+    const accelerationX = (5 / 7) * gravity * Math.sin(rotation.y)
+    const accelerationY = -(5 / 7) * gravity * Math.sin(rotation.x) * Math.cos(rotation.y)
+    ball.velocity.x = (ball.velocity.x + accelerationX * delta) * 0.998
+    ball.velocity.y = (ball.velocity.y + accelerationY * delta) * 0.998
+    ball.position.x += ball.velocity.x * delta
+    ball.position.y += ball.velocity.y * delta
+    ball.rotation.x += ball.velocity.y * delta / ballRadius
+    ball.rotation.y -= ball.velocity.x * delta / ballRadius
+
+    if (
+      Math.abs(ball.position.x) >= plateHalfWidth - ballRadius ||
+      Math.abs(ball.position.y) >= plateHalfHeight - ballRadius
+    ) {
+      const worldPosition = rotateFromPlate(ball.position.x, ball.position.y, ballRadius)
+      const worldVelocity = rotateFromPlate(ball.velocity.x, ball.velocity.y, 0)
+      Object.assign(ball.position, worldPosition)
+      Object.assign(ball.velocity, worldVelocity)
+      ball.falling = true
+    }
+  } else {
+    ball.velocity.z -= gravity * delta
+    ball.position.x += ball.velocity.x * delta
+    ball.position.y += ball.velocity.y * delta
+    ball.position.z += ball.velocity.z * delta
+    ball.rotation.x += ball.velocity.y * delta / ballRadius
+    ball.rotation.y -= ball.velocity.x * delta / ballRadius
+
+    if (ball.position.z < -5) {
+      ball.position.x = 0
+      ball.position.y = 0
+      ball.position.z = ballRadius
+      ball.velocity.x = 0
+      ball.velocity.y = 0
+      ball.velocity.z = 0
+      ball.rotation.x = 0
+      ball.rotation.y = 0
+      ball.rotation.z = 0
+      ball.falling = false
+    }
+  }
+
+  if (now - lastBroadcastTime >= 33) {
+    sendSceneState()
+    lastBroadcastTime = now
+  }
+}, 16)
 
 setInterval(() => {
   for (const socket of server.clients) {

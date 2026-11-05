@@ -12,6 +12,11 @@ type Axis = 'x' | 'y'
 
 type Players = Record<Axis, string | null>
 
+type BallState = {
+  position: { x: number; y: number; z: number }
+  rotation: { x: number; y: number; z: number }
+}
+
 function App() {
   const [name, setName] = useState('')
   const [text, setText] = useState('')
@@ -22,8 +27,13 @@ function App() {
   const [joinError, setJoinError] = useState('')
   const socketRef = useRef<WebSocket | null>(null)
   const sceneContainerRef = useRef<HTMLDivElement | null>(null)
-  const cubeRef = useRef<THREE.Mesh | null>(null)
+  const plateRef = useRef<THREE.Group | null>(null)
+  const ballRef = useRef<THREE.Mesh | null>(null)
   const rotationRef = useRef({ x: 0.3, y: 0.4 })
+  const ballStateRef = useRef<BallState>({
+    position: { x: 0, y: 0, z: 0.24 },
+    rotation: { x: 0, y: 0, z: 0 },
+  })
 
   useEffect(() => {
     const socket = new WebSocket(
@@ -40,18 +50,34 @@ function App() {
         const message = JSON.parse(event.data)
 
         if (
-          message?.type === 'cube' &&
+          message?.type === 'plate-state' &&
           Number.isFinite(message.rotation?.x) &&
-          Number.isFinite(message.rotation?.y)
+          Number.isFinite(message.rotation?.y) &&
+          Number.isFinite(message.ball?.position?.x) &&
+          Number.isFinite(message.ball?.position?.y) &&
+          Number.isFinite(message.ball?.position?.z) &&
+          Number.isFinite(message.ball?.rotation?.x) &&
+          Number.isFinite(message.ball?.rotation?.y) &&
+          Number.isFinite(message.ball?.rotation?.z)
         ) {
-          const { x, y } = message.rotation
-          rotationRef.current = { x, y }
-          cubeRef.current?.rotation.set(x, y, 0)
+          rotationRef.current = message.rotation
+          ballStateRef.current = message.ball
+          plateRef.current?.rotation.set(message.rotation.x, message.rotation.y, 0)
+          ballRef.current?.position.set(
+            message.ball.position.x,
+            message.ball.position.y,
+            message.ball.position.z,
+          )
+          ballRef.current?.rotation.set(
+            message.ball.rotation.x,
+            message.ball.rotation.y,
+            message.ball.rotation.z,
+          )
           return
         }
 
         if (
-          message?.type === 'cube-players' &&
+          message?.type === 'plate-players' &&
           (message.players?.x === null || typeof message.players?.x === 'string') &&
           (message.players?.y === null || typeof message.players?.y === 'string') &&
           (message.yourAxis === null ||
@@ -63,7 +89,7 @@ function App() {
           return
         }
 
-        if (message?.type === 'cube-join-error' && typeof message.text === 'string') {
+        if (message?.type === 'plate-join-error' && typeof message.text === 'string') {
           setJoinError(message.text)
           return
         }
@@ -113,30 +139,57 @@ function App() {
     const scene = new THREE.Scene()
     scene.background = new THREE.Color('#101827')
 
-    const camera = new THREE.PerspectiveCamera(
-      45,
-      container.clientWidth / container.clientHeight,
-      0.1,
-      100
-    )
-    camera.position.z = 4
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100)
+    camera.position.set(0, 0, 8)
 
     const renderer = new THREE.WebGLRenderer({ antialias: true })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.setSize(container.clientWidth, container.clientHeight)
+    renderer.shadowMap.enabled = true
     container.appendChild(renderer.domElement)
 
-    const geometry = new THREE.BoxGeometry()
-    const material = new THREE.MeshStandardMaterial({ color: '#69b7ff' })
-    const cube = new THREE.Mesh(geometry, material)
-    scene.add(cube)
-    cubeRef.current = cube
-    cube.rotation.set(rotationRef.current.x, rotationRef.current.y, 0)
+    const plate = new THREE.Group()
+    scene.add(plate)
+    plateRef.current = plate
+    plate.rotation.set(rotationRef.current.x, rotationRef.current.y, 0)
+
+    const plateGeometry = new THREE.BoxGeometry(4, 3, 0.14)
+    const plateMaterial = new THREE.MeshStandardMaterial({
+      color: '#69b7ff',
+      roughness: 0.8,
+      metalness: 0.05,
+    })
+    const surface = new THREE.Mesh(plateGeometry, plateMaterial)
+    surface.position.z = -0.07
+    surface.receiveShadow = true
+    plate.add(surface)
+
+    const ballGeometry = new THREE.SphereGeometry(0.24, 32, 24)
+    const ballMaterial = new THREE.MeshStandardMaterial({
+      color: '#ff9f43',
+      roughness: 0.35,
+      metalness: 0.05,
+    })
+    const ball = new THREE.Mesh(ballGeometry, ballMaterial)
+    ball.castShadow = true
+    ball.position.set(
+      ballStateRef.current.position.x,
+      ballStateRef.current.position.y,
+      ballStateRef.current.position.z,
+    )
+    ball.rotation.set(
+      ballStateRef.current.rotation.x,
+      ballStateRef.current.rotation.y,
+      ballStateRef.current.rotation.z,
+    )
+    scene.add(ball)
+    ballRef.current = ball
 
     scene.add(new THREE.AmbientLight(0xffffff, 1.5))
 
     const light = new THREE.DirectionalLight(0xffffff, 3)
-    light.position.set(2, 3, 4)
+    light.position.set(-2, 4, 7)
+    light.castShadow = true
     scene.add(light)
 
     const resizeObserver = new ResizeObserver(() => {
@@ -145,6 +198,10 @@ function App() {
 
       camera.aspect = width / height
       camera.updateProjectionMatrix()
+      camera.position.z = Math.max(
+        6,
+        4.2 / (2 * Math.tan(Math.PI / 8) * (width / height)),
+      )
       renderer.setSize(width, height)
     })
     resizeObserver.observe(container)
@@ -160,10 +217,13 @@ function App() {
 
     return () => {
       cancelAnimationFrame(animationId)
-      cubeRef.current = null
+      plateRef.current = null
+      ballRef.current = null
       resizeObserver.disconnect()
-      geometry.dispose()
-      material.dispose()
+      plateGeometry.dispose()
+      plateMaterial.dispose()
+      ballGeometry.dispose()
+      ballMaterial.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     }
@@ -178,19 +238,19 @@ function App() {
 
     setJoinError('')
     socketRef.current.send(JSON.stringify({
-      type: 'cube-join',
+      type: 'plate-join',
       axis,
       name: name.trim(),
     }))
   }
 
-  function tiltCube(axis: Axis, direction: number) {
+  function tiltPlate(axis: Axis, direction: number) {
     if (
       myAxis !== axis ||
       socketRef.current?.readyState !== WebSocket.OPEN
     ) return
 
-    socketRef.current.send(JSON.stringify({ type: 'cube-tilt', axis, direction }))
+    socketRef.current.send(JSON.stringify({ type: 'plate-tilt', axis, direction }))
   }
 
   return (
@@ -234,26 +294,27 @@ function App() {
         </button>
       </form>
 
-      <h2>3D-Szene</h2>
+      <h2>Kugel auf der Platte</h2>
       <div
         ref={sceneContainerRef}
         className="three-scene"
         role="img"
-        aria-label="Von zwei Personen über Buttons kippbarer 3D-Würfel"
+        aria-label="Kugel rollt physikalisch auf einer von zwei Personen kippbaren Platte"
       />
-      <section className="cube-players" aria-label="Würfelplätze">
-        <div className="cube-player">
+      <p className="scene-hint">Neigt die Platte gemeinsam und beobachtet, wie die Kugel rollt und herunterfällt.</p>
+      <section className="plate-players" aria-label="Steuerplätze für die Platte">
+        <div className="plate-player">
           <div>
             <strong>X-Achse</strong>
             <span>{players.x ?? 'Noch frei'}</span>
           </div>
           {myAxis === 'x' ? (
-            <div className="cube-controls" role="group" aria-label="X-Achse bewegen">
-              <button type="button" disabled={!connected} onClick={() => tiltCube('x', -1)}>
-                X −15°
+            <div className="plate-controls" role="group" aria-label="X-Achse bewegen">
+              <button type="button" disabled={!connected} onClick={() => tiltPlate('x', -1)}>
+                X −5°
               </button>
-              <button type="button" disabled={!connected} onClick={() => tiltCube('x', 1)}>
-                X +15°
+              <button type="button" disabled={!connected} onClick={() => tiltPlate('x', 1)}>
+                X +5°
               </button>
             </div>
           ) : (
@@ -262,22 +323,22 @@ function App() {
               disabled={!connected || !name.trim() || Boolean(myAxis) || Boolean(players.x)}
               onClick={() => joinAxis('x')}
             >
-              {players.x ? 'X-Platz belegt' : 'Für X beitreten'}
+              {players.x ? 'X-Platz belegt' : 'X-Steuerung beitreten'}
             </button>
           )}
         </div>
-        <div className="cube-player">
+        <div className="plate-player">
           <div>
             <strong>Y-Achse</strong>
             <span>{players.y ?? 'Noch frei'}</span>
           </div>
           {myAxis === 'y' ? (
-            <div className="cube-controls" role="group" aria-label="Y-Achse bewegen">
-              <button type="button" disabled={!connected} onClick={() => tiltCube('y', -1)}>
-                Y −15°
+            <div className="plate-controls" role="group" aria-label="Y-Achse bewegen">
+              <button type="button" disabled={!connected} onClick={() => tiltPlate('y', -1)}>
+                Y −5°
               </button>
-              <button type="button" disabled={!connected} onClick={() => tiltCube('y', 1)}>
-                Y +15°
+              <button type="button" disabled={!connected} onClick={() => tiltPlate('y', 1)}>
+                Y +5°
               </button>
             </div>
           ) : (
@@ -286,7 +347,7 @@ function App() {
               disabled={!connected || !name.trim() || Boolean(myAxis) || Boolean(players.y)}
               onClick={() => joinAxis('y')}
             >
-              {players.y ? 'Y-Platz belegt' : 'Für Y beitreten'}
+              {players.y ? 'Y-Platz belegt' : 'Y-Steuerung beitreten'}
             </button>
           )}
         </div>

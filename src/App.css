@@ -72,7 +72,7 @@
   border-radius: 8px;
 }
 
-.cube-controls {
+.plate-controls {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -80,13 +80,13 @@
   margin-top: 12px;
 }
 
-.cube-players {
+.plate-players {
   display: grid;
   gap: 10px;
   margin-top: 12px;
 }
 
-.cube-player {
+.plate-player {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -96,17 +96,22 @@
   border-radius: 8px;
 }
 
-.cube-player > div:first-child {
+.plate-player > div:first-child {
   display: grid;
   gap: 4px;
 }
 
-.cube-player > div:first-child span {
+.plate-player > div:first-child span {
   overflow-wrap: anywhere;
 }
 
-.cube-player .cube-controls {
+.plate-player .plate-controls {
   margin-top: 0;
+}
+
+.scene-hint {
+  color: #64748b;
+  font-size: 0.9rem;
 }
 
 .join-error {
@@ -114,7 +119,7 @@
 }
 
 @media (max-width: 480px) {
-  .cube-player {
+  .plate-player {
     align-items: stretch;
     flex-direction: column;
   }
