@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import './App.css'
+import * as THREE from 'three'
 
 type Message = {
   name: string
@@ -13,6 +14,7 @@ function App() {
   const [messages, setMessages] = useState<Message[]>([])
   const [connected, setConnected] = useState(false)
   const socketRef = useRef<WebSocket | null>(null)
+  const sceneContainerRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     const socket = new WebSocket(
@@ -66,6 +68,68 @@ function App() {
     setText('')
   }
 
+  useEffect(() => {
+    const container = sceneContainerRef.current
+    if (!container) return
+
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color('#101827')
+
+    const camera = new THREE.PerspectiveCamera(
+      45,
+      container.clientWidth / container.clientHeight,
+      0.1,
+      100
+    )
+    camera.position.z = 4
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true })
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.setSize(container.clientWidth, container.clientHeight)
+    container.appendChild(renderer.domElement)
+
+    const geometry = new THREE.BoxGeometry()
+    const material = new THREE.MeshStandardMaterial({ color: '#69b7ff' })
+    const cube = new THREE.Mesh(geometry, material)
+    scene.add(cube)
+
+    scene.add(new THREE.AmbientLight(0xffffff, 1.5))
+
+    const light = new THREE.DirectionalLight(0xffffff, 3)
+    light.position.set(2, 3, 4)
+    scene.add(light)
+
+    const resizeObserver = new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = container
+      if (!width || !height) return
+
+      camera.aspect = width / height
+      camera.updateProjectionMatrix()
+      renderer.setSize(width, height)
+    })
+    resizeObserver.observe(container)
+
+    let animationId = 0
+
+    function animate() {
+      animationId = requestAnimationFrame(animate)
+      cube.rotation.x += 0.005
+      cube.rotation.y += 0.01
+      renderer.render(scene, camera)
+    }
+
+    animate()
+
+    return () => {
+      cancelAnimationFrame(animationId)
+      resizeObserver.disconnect()
+      geometry.dispose()
+      material.dispose()
+      renderer.dispose()
+      renderer.domElement.remove()
+    }
+  }, [])
+
   return (
     <main className="chat">
       <h1>Connectionlost Chat</h1>
@@ -106,6 +170,14 @@ function App() {
           Senden
         </button>
       </form>
+
+      <h2>3D-Szene</h2>
+      <div
+        ref={sceneContainerRef}
+        className="three-scene"
+        role="img"
+        aria-label="Rotierender 3D-Würfel"
+      />
     </main>
   )
 }
