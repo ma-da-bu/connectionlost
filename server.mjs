@@ -6,8 +6,11 @@ const server = new WebSocketServer({
   maxPayload: 16 * 1024,
 })
 
+const rotation = { x: 0.3, y: 0.4 }
+
 server.on('connection', (socket) => {
   socket.on('error', console.error)
+  socket.send(JSON.stringify({ type: 'cube', rotation }))
 
   socket.on('message', (raw) => {
     let data
@@ -15,6 +18,19 @@ server.on('connection', (socket) => {
     try {
       data = JSON.parse(raw.toString())
     } catch {
+      return
+    }
+
+    if (data?.type === 'cube-tilt') {
+      if (
+        (data.axis !== 'x' && data.axis !== 'y') ||
+        (data.direction !== -1 && data.direction !== 1)
+      ) return
+      rotation[data.axis] += data.direction * Math.PI / 12
+      const update = JSON.stringify({ type: 'cube', rotation })
+      for (const client of server.clients) {
+        if (client.readyState === WebSocket.OPEN) client.send(update)
+      }
       return
     }
 

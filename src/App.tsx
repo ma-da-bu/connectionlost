@@ -16,6 +16,7 @@ function App() {
   const socketRef = useRef<WebSocket | null>(null)
   const sceneContainerRef = useRef<HTMLDivElement | null>(null)
   const cubeRef = useRef<THREE.Mesh | null>(null)
+  const rotationRef = useRef({ x: 0.3, y: 0.4 })
 
   useEffect(() => {
     const socket = new WebSocket(
@@ -30,6 +31,17 @@ function App() {
     socket.onmessage = (event) => {
       try {
         const message = JSON.parse(event.data)
+
+        if (
+          message?.type === 'cube' &&
+          Number.isFinite(message.rotation?.x) &&
+          Number.isFinite(message.rotation?.y)
+        ) {
+          const { x, y } = message.rotation
+          rotationRef.current = { x, y }
+          cubeRef.current?.rotation.set(x, y, 0)
+          return
+        }
 
         if (
           typeof message?.name === 'string' &&
@@ -94,7 +106,7 @@ function App() {
     const cube = new THREE.Mesh(geometry, material)
     scene.add(cube)
     cubeRef.current = cube
-    cube.rotation.set(0.3, 0.4, 0)
+    cube.rotation.set(rotationRef.current.x, rotationRef.current.y, 0)
 
     scene.add(new THREE.AmbientLight(0xffffff, 1.5))
 
@@ -123,6 +135,7 @@ function App() {
 
     return () => {
       cancelAnimationFrame(animationId)
+      cubeRef.current = null
       resizeObserver.disconnect()
       geometry.dispose()
       material.dispose()
@@ -132,9 +145,9 @@ function App() {
   }, [])
 
   function tiltCube(axis: 'x' | 'y', direction: number) {
-    if (!cubeRef.current) return
+    if (socketRef.current?.readyState !== WebSocket.OPEN) return
 
-    cubeRef.current.rotation[axis] += direction * Math.PI / 12
+    socketRef.current.send(JSON.stringify({ type: 'cube-tilt', axis, direction }))
   }
 
   return (
@@ -186,16 +199,16 @@ function App() {
         aria-label="Über Buttons kippbarer 3D-Würfel"
       />
       <div className="cube-controls" role="group" aria-label="Würfel kippen">
-        <button type="button" onClick={() => tiltCube('x', -1)}>
+        <button type="button" disabled={!connected} onClick={() => tiltCube('x', -1)}>
           X −15°
         </button>
-        <button type="button" onClick={() => tiltCube('x', 1)}>
+        <button type="button" disabled={!connected} onClick={() => tiltCube('x', 1)}>
           X +15°
         </button>
-        <button type="button" onClick={() => tiltCube('y', -1)}>
+        <button type="button" disabled={!connected} onClick={() => tiltCube('y', -1)}>
           Y −15°
         </button>
-        <button type="button" onClick={() => tiltCube('y', 1)}>
+        <button type="button" disabled={!connected} onClick={() => tiltCube('y', 1)}>
           Y +15°
         </button>
     </div>
