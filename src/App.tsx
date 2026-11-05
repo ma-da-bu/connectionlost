@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import './App.css'
 import * as THREE from 'three'
@@ -11,6 +11,10 @@ type Message = {
 type Axis = 'x' | 'y'
 
 type Players = Record<Axis, string | null>
+
+type DeviceOrientationPermission = typeof DeviceOrientationEvent & {
+  requestPermission?: () => Promise<string>
+}
 
 type BallState = {
   position: { x: number; y: number; z: number }
@@ -78,8 +82,13 @@ function App() {
   const [myAxis, setMyAxis] = useState<Axis | null>(null)
   const [joinError, setJoinError] = useState('')
   const [level, setLevel] = useState(1)
+  const [motionEnabled, setMotionEnabled] = useState(false)
+  const [motionError, setMotionError] = useState('')
   const socketRef = useRef<WebSocket | null>(null)
   const tiltIntervalRef = useRef<number | null>(null)
+  const motionBaselineRef = useRef<{ beta: number; gamma: number } | null>(null)
+  const motionAxisRef = useRef<Axis | null>(null)
+  const lastMotionSentRef = useRef(0)
   const sceneContainerRef = useRef<HTMLDivElement | null>(null)
   const plateRef = useRef<THREE.Group | null>(null)
   const ballRef = useRef<THREE.Mesh | null>(null)
@@ -90,6 +99,41 @@ function App() {
     won: false,
   })
   const [won, setWon] = useState(false)
+
+  const handleDeviceOrientation = useCallback((event: DeviceOrientationEvent) => {
+    if (
+      motionAxisRef.current === null ||
+      event.beta === null ||
+      event.gamma === null
+    ) return
+
+    if (motionBaselineRef.current === null) {
+      motionBaselineRef.current = { beta: event.beta, gamma: event.gamma }
+      return
+    }
+
+    const now = performance.now()
+    if (now - lastMotionSentRef.current < 50) return
+
+    const baseline = motionBaselineRef.current
+    const difference = motionAxisRef.current === 'x'
+      ? event.gamma - baseline.gamma
+      : event.beta - baseline.beta
+    const angle = THREE.MathUtils.clamp(
+      difference * Math.PI / 180 * 1.25,
+      -0.55,
+      0.55,
+    )
+    const socket = socketRef.current
+    if (socket?.readyState !== WebSocket.OPEN) return
+
+    socket.send(JSON.stringify({
+      type: 'plate-tilt-set',
+      axis: motionAxisRef.current,
+      angle,
+    }))
+    lastMotionSentRef.current = now
+  }, [])
 
   useEffect(() => {
     const socket = new WebSocket(
@@ -162,6 +206,7 @@ function App() {
       if (tiltIntervalRef.current !== null) {
         window.clearInterval(tiltIntervalRef.current)
       }
+      window.removeEventListener('deviceorientation', handleDeviceOrientation)
       socket.onopen = null
       socket.onclose = null
       socket.onmessage = null
@@ -438,6 +483,56 @@ function App() {
     }
   }
 
+  async function toggleMotionControl() {
+    if (motionEnabled) {
+      window.removeEventListener('deviceorientation', handleDeviceOrientation)
+      const axis = motionAxisRef.current
+      if (axis && socketRef.current?.readyState === WebSocket.OPEN) {
+        socketRef.current.send(JSON.stringify({
+          type: 'plate-tilt-set',
+          axis,
+          angle: 0,
+        }))
+      }
+      motionAxisRef.current = null
+      motionBaselineRef.current = null
+      setMotionEnabled(false)
+      setMotionError('')
+      return
+    }
+
+    if (!myAxis) return
+    if (!window.isSecureContext) {
+      setMotionError('Handy-Sensoren funktionieren nur über eine sichere HTTPS-Verbindung.')
+      return
+    }
+    if (typeof DeviceOrientationEvent === 'undefined') {
+      setMotionError('Dieses Gerät stellt keine Neigungssensoren bereit.')
+      return
+    }
+
+    try {
+      const orientationEvent = DeviceOrientationEvent as DeviceOrientationPermission
+      if (orientationEvent.requestPermission) {
+        const permission = await orientationEvent.requestPermission()
+        if (permission !== 'granted') {
+          setMotionError('Bitte erlaube den Zugriff auf die Bewegungssensoren.')
+          return
+        }
+      }
+
+      motionBaselineRef.current = null
+      motionAxisRef.current = myAxis
+      lastMotionSentRef.current = 0
+      window.addEventListener('deviceorientation', handleDeviceOrientation)
+      setMotionError('')
+      setMotionEnabled(true)
+    } catch (error) {
+      console.error('Bewegungssensor konnte nicht aktiviert werden', error)
+      setMotionError('Der Bewegungssensor konnte nicht gestartet werden.')
+    }
+  }
+
   return (
     <main className="chat">
       <header className="hero">
@@ -582,6 +677,26 @@ function App() {
         </div>
       </section>
       {myAxis && <p className="role-note">✨ Du bist am Steuer der {myAxis.toUpperCase()}-Achse.</p>}
+      {myAxis && (
+        <section className="motion-control">
+          <div>
+            <strong>📱 Handy-Steuerung</strong>
+            <span>
+              {motionEnabled
+                ? 'Bewege dein Handy vorsichtig – gerade halten ist die Mitte.'
+                : 'Drehe dein Handy, um die Platte zu neigen.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            className={motionEnabled ? 'motion-button is-active' : 'motion-button'}
+            onClick={toggleMotionControl}
+          >
+            {motionEnabled ? 'Sensor ausschalten' : 'Mit Handy steuern'}
+          </button>
+        </section>
+      )}
+      {motionError && <p className="join-error" role="alert">{motionError}</p>}
       {joinError && <p className="join-error" role="alert">{joinError}</p>}
 
       <details className="chat-drawer">

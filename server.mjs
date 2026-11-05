@@ -243,6 +243,18 @@ server.on('connection', (socket) => {
       return
     }
 
+    if (data?.type === 'plate-tilt-set') {
+      if (
+        (data.axis !== 'x' && data.axis !== 'y') ||
+        !Number.isFinite(data.angle) ||
+        ball.won ||
+        players[data.axis]?.socket !== socket
+      ) return
+
+      rotation[data.axis] = Math.max(-0.55, Math.min(0.55, data.angle))
+      return
+    }
+
     if (
       !data ||
       typeof data.name !== 'string' ||
