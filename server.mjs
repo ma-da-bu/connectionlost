@@ -6,24 +6,85 @@ const server = new WebSocketServer({
   maxPayload: 16 * 1024,
 })
 
+const levels = [
+  {
+    start: { x: -1.55, y: -1.05 },
+    goal: { x: 1.42, y: 0.98, radius: 0.42 },
+    walls: [
+      { x: -0.9, y: -0.425, width: 0.12, height: 2.15 },
+      { x: 0, y: 0.475, width: 0.12, height: 2.05 },
+      { x: 0.9, y: -0.425, width: 0.12, height: 2.15 },
+    ],
+  },
+  {
+    start: { x: -1.55, y: -1.05 },
+    goal: { x: 1.42, y: 0.98, radius: 0.42 },
+    walls: [
+      { x: -1.35, y: 0.45, width: 0.12, height: 2.1 },
+      { x: -0.45, y: -0.45, width: 0.12, height: 2.1 },
+      { x: 0.45, y: 0.45, width: 0.12, height: 2.1 },
+      { x: 1.28, y: -0.45, width: 0.12, height: 2.1 },
+    ],
+  },
+  {
+    start: { x: -1.55, y: -1.05 },
+    goal: { x: 1.42, y: 0.98, radius: 0.42 },
+    walls: [
+      { x: -1.15, y: -0.48, width: 0.12, height: 2.04 },
+      { x: -0.25, y: 0.48, width: 0.12, height: 2.04 },
+      { x: 0.65, y: -0.48, width: 0.12, height: 2.04 },
+      { x: 1.35, y: 0.3, width: 0.12, height: 2.4 },
+      { x: -0.7, y: 0.15, width: 0.85, height: 0.12 },
+      { x: 0.2, y: -0.2, width: 0.85, height: 0.12 },
+    ],
+  },
+  {
+    start: { x: -1.55, y: -1.05 },
+    goal: { x: 1.42, y: 0.98, radius: 0.42 },
+    walls: [
+      { x: -1.35, y: -0.5, width: 0.12, height: 2 },
+      { x: -0.65, y: 0.5, width: 0.12, height: 2 },
+      { x: 0.05, y: -0.5, width: 0.12, height: 2 },
+      { x: 0.75, y: 0.5, width: 0.12, height: 2 },
+      { x: 1.35, y: -0.45, width: 0.12, height: 2.1 },
+      { x: -1, y: -0.05, width: 0.6, height: 0.12 },
+      { x: 0.4, y: 0.05, width: 0.6, height: 0.12 },
+    ],
+  },
+  {
+    start: { x: -1.55, y: -1.05 },
+    goal: { x: 1.42, y: 0.98, radius: 0.42 },
+    walls: [
+      { x: -1.45, y: 0.45, width: 0.12, height: 2.1 },
+      { x: -0.8, y: -0.45, width: 0.12, height: 2.1 },
+      { x: -0.15, y: 0.45, width: 0.12, height: 2.1 },
+      { x: 0.5, y: -0.45, width: 0.12, height: 2.1 },
+      { x: 0.95, y: 0.45, width: 0.12, height: 2.1 },
+      { x: -1.1, y: 0.05, width: 0.55, height: 0.12 },
+      { x: 0.25, y: -0.05, width: 0.55, height: 0.12 },
+    ],
+  },
+]
 const rotation = { x: 0, y: 0 }
 const players = { x: null, y: null }
+let levelIndex = 0
+let wonAt = 0
+const levelCount = levels.length
+const currentLevel = () => levels[levelIndex]
 const ball = {
-  position: { x: -1.55, y: -1.05, z: 0.2 },
+  position: { x: levels[0].start.x, y: levels[0].start.y, z: 0.2 },
   velocity: { x: 0, y: 0, z: 0 },
   rotation: { x: 0, y: 0, z: 0 },
   falling: false,
   won: false,
 }
-const plateHalfWidth = 2
-const plateHalfHeight = 1.5
 const ballRadius = 0.2
 const gravity = 9.81
-const goal = { x: 1.5, y: 1.05, radius: 0.36 }
-const mazeWalls = [
-  { x: -0.9, y: -0.425, width: 0.12, height: 2.15 },
-  { x: 0, y: 0.475, width: 0.12, height: 2.05 },
-  { x: 0.9, y: -0.425, width: 0.12, height: 2.15 },
+const edgeWalls = [
+  { x: 0, y: -1.44, width: 4, height: 0.12 },
+  { x: 0, y: 1.44, width: 4, height: 0.12 },
+  { x: -1.94, y: 0, width: 0.12, height: 3 },
+  { x: 1.94, y: 0, width: 0.12, height: 3 },
 ]
 
 function rotateFromPlate(x, y, z) {
@@ -47,6 +108,7 @@ function sendSceneState() {
     type: 'plate-state',
     rotation,
     ball: { position, rotation: ball.rotation, won: ball.won },
+    level: levelIndex + 1,
   })
   for (const client of server.clients) {
     if (client.readyState === WebSocket.OPEN) client.send(state)
@@ -73,6 +135,51 @@ function sendPlayerState() {
   }
 }
 
+function resolveWallCollision(wall) {
+  const nearestX = Math.max(
+    wall.x - wall.width / 2,
+    Math.min(ball.position.x, wall.x + wall.width / 2),
+  )
+  const nearestY = Math.max(
+    wall.y - wall.height / 2,
+    Math.min(ball.position.y, wall.y + wall.height / 2),
+  )
+  let normalX = ball.position.x - nearestX
+  let normalY = ball.position.y - nearestY
+  const distance = Math.hypot(normalX, normalY)
+  if (distance >= ballRadius) return
+
+  let penetration = ballRadius - distance
+  if (distance === 0) {
+    const pushX = wall.width / 2 + ballRadius - Math.abs(ball.position.x - wall.x)
+    const pushY = wall.height / 2 + ballRadius - Math.abs(ball.position.y - wall.y)
+    if (pushX < pushY) {
+      normalX = ball.position.x < wall.x ? -1 : 1
+      normalY = 0
+      penetration = pushX
+    } else {
+      normalX = 0
+      normalY = ball.position.y < wall.y ? -1 : 1
+      penetration = pushY
+    }
+  } else {
+    normalX /= distance
+    normalY /= distance
+  }
+
+  ball.position.x += normalX * penetration
+  ball.position.y += normalY * penetration
+
+  const normalSpeed = ball.velocity.x * normalX + ball.velocity.y * normalY
+  if (normalSpeed < 0) {
+    const tangentX = ball.velocity.x - normalSpeed * normalX
+    const tangentY = ball.velocity.y - normalSpeed * normalY
+    const bounceSpeed = -normalSpeed * 0.16
+    ball.velocity.x = normalX * bounceSpeed + tangentX * 0.985
+    ball.velocity.y = normalY * bounceSpeed + tangentY * 0.985
+  }
+}
+
 server.on('connection', (socket) => {
   socket.on('error', console.error)
   socket.send(JSON.stringify({
@@ -83,6 +190,7 @@ server.on('connection', (socket) => {
       rotation: ball.rotation,
       won: ball.won,
     },
+    level: levelIndex + 1,
   }))
   sendPlayerState()
 
@@ -128,6 +236,7 @@ server.on('connection', (socket) => {
       if (
         (data.axis !== 'x' && data.axis !== 'y') ||
         (data.direction !== -1 && data.direction !== 1) ||
+        ball.won ||
         players[data.axis]?.socket !== socket
       ) return
       rotation[data.axis] = Math.max(
@@ -178,81 +287,56 @@ setInterval(() => {
   const delta = Math.min((now - previousPhysicsTime) / 1000, 0.05)
   previousPhysicsTime = now
 
+  if (ball.won && levelIndex < levelCount - 1 && now - wonAt >= 1800) {
+    levelIndex += 1
+    rotation.x = 0
+    rotation.y = 0
+    ball.position.x = currentLevel().start.x
+    ball.position.y = currentLevel().start.y
+    ball.position.z = ballRadius
+    ball.velocity.x = 0
+    ball.velocity.y = 0
+    ball.velocity.z = 0
+    ball.rotation.x = 0
+    ball.rotation.y = 0
+    ball.rotation.z = 0
+    ball.falling = false
+    ball.won = false
+  }
+
   if (!ball.falling && !ball.won) {
     const accelerationX = (5 / 7) * gravity * Math.sin(rotation.y)
     const accelerationY = -(5 / 7) * gravity * Math.sin(rotation.x) * Math.cos(rotation.y)
-    ball.velocity.x = (ball.velocity.x + accelerationX * delta) * 0.998
-    ball.velocity.y = (ball.velocity.y + accelerationY * delta) * 0.998
-    ball.position.x += ball.velocity.x * delta
-    ball.position.y += ball.velocity.y * delta
-    ball.rotation.x += ball.velocity.y * delta / ballRadius
-    ball.rotation.y -= ball.velocity.x * delta / ballRadius
+    const walls = [...edgeWalls, ...currentLevel().walls]
+    const steps = Math.max(1, Math.ceil(delta / (1 / 120)))
+    const step = delta / steps
 
-    for (const wall of mazeWalls) {
-      const nearestX = Math.max(
-        wall.x - wall.width / 2,
-        Math.min(ball.position.x, wall.x + wall.width / 2),
-      )
-      const nearestY = Math.max(
-        wall.y - wall.height / 2,
-        Math.min(ball.position.y, wall.y + wall.height / 2),
-      )
-      let normalX = ball.position.x - nearestX
-      let normalY = ball.position.y - nearestY
-      const distance = Math.hypot(normalX, normalY)
-      if (distance >= ballRadius) continue
+    for (let index = 0; index < steps && !ball.won; index += 1) {
+      ball.velocity.x = (ball.velocity.x + accelerationX * step) * Math.exp(-0.12 * step)
+      ball.velocity.y = (ball.velocity.y + accelerationY * step) * Math.exp(-0.12 * step)
+      ball.position.x += ball.velocity.x * step
+      ball.position.y += ball.velocity.y * step
 
-      let penetration = ballRadius - distance
-      if (distance === 0) {
-        const pushX = wall.width / 2 + ballRadius - Math.abs(ball.position.x - wall.x)
-        const pushY = wall.height / 2 + ballRadius - Math.abs(ball.position.y - wall.y)
-        if (pushX < pushY) {
-          normalX = ball.position.x < wall.x ? -1 : 1
-          normalY = 0
-          penetration = pushX
-        } else {
-          normalX = 0
-          normalY = ball.position.y < wall.y ? -1 : 1
-          penetration = pushY
-        }
-      } else {
-        normalX /= distance
-        normalY /= distance
+      for (let pass = 0; pass < 2; pass += 1) {
+        for (const wall of walls) resolveWallCollision(wall)
       }
 
-      ball.position.x += normalX * penetration
-      ball.position.y += normalY * penetration
-      const velocityIntoWall = ball.velocity.x * normalX + ball.velocity.y * normalY
-      if (velocityIntoWall < 0) {
-        ball.velocity.x -= velocityIntoWall * normalX
-        ball.velocity.y -= velocityIntoWall * normalY
+      ball.rotation.x += ball.velocity.y * step / ballRadius
+      ball.rotation.y -= ball.velocity.x * step / ballRadius
+
+      const { goal } = currentLevel()
+      if (
+        Math.hypot(ball.position.x - goal.x, ball.position.y - goal.y) <=
+        goal.radius - ballRadius
+      ) {
+        Object.assign(ball.position, rotateFromPlate(ball.position.x, ball.position.y, ballRadius))
+        Object.assign(ball.velocity, rotateFromPlate(ball.velocity.x, ball.velocity.y, 0))
+        ball.falling = true
+        ball.won = true
+        wonAt = now
       }
     }
-
-    if (
-      Math.hypot(ball.position.x - goal.x, ball.position.y - goal.y) <=
-      goal.radius - ballRadius
-    ) {
-      Object.assign(ball.position, rotateFromPlate(ball.position.x, ball.position.y, ballRadius))
-      Object.assign(ball.velocity, rotateFromPlate(ball.velocity.x, ball.velocity.y, 0))
-      ball.falling = true
-      ball.won = true
-    }
-
-    if (
-      !ball.won &&
-      (
-        Math.abs(ball.position.x) >= plateHalfWidth - ballRadius ||
-        Math.abs(ball.position.y) >= plateHalfHeight - ballRadius
-      )
-    ) {
-      const worldPosition = rotateFromPlate(ball.position.x, ball.position.y, ballRadius)
-      const worldVelocity = rotateFromPlate(ball.velocity.x, ball.velocity.y, 0)
-      Object.assign(ball.position, worldPosition)
-      Object.assign(ball.velocity, worldVelocity)
-      ball.falling = true
-    }
-  } else if (ball.falling) {
+  } else if (ball.falling && (!ball.won || ball.position.z > -5)) {
     ball.velocity.z -= gravity * delta
     ball.position.x += ball.velocity.x * delta
     ball.position.y += ball.velocity.y * delta
@@ -261,8 +345,8 @@ setInterval(() => {
     ball.rotation.y -= ball.velocity.x * delta / ballRadius
 
     if (ball.position.z < -5 && !ball.won) {
-      ball.position.x = -1.55
-      ball.position.y = -1.05
+      ball.position.x = currentLevel().start.x
+      ball.position.y = currentLevel().start.y
       ball.position.z = ballRadius
       ball.velocity.x = 0
       ball.velocity.y = 0

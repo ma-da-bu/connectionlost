@@ -18,12 +18,55 @@ type BallState = {
   won: boolean
 }
 
-const mazeWalls = [
-  { x: -0.9, y: -0.425, width: 0.12, height: 2.15 },
-  { x: 0, y: 0.475, width: 0.12, height: 2.05 },
-  { x: 0.9, y: -0.425, width: 0.12, height: 2.15 },
+type Wall = { x: number; y: number; width: number; height: number }
+
+const edgeWalls: Wall[] = [
+  { x: 0, y: -1.44, width: 4, height: 0.12 },
+  { x: 0, y: 1.44, width: 4, height: 0.12 },
+  { x: -1.94, y: 0, width: 0.12, height: 3 },
+  { x: 1.94, y: 0, width: 0.12, height: 3 },
 ]
-const goal = { x: 1.5, y: 1.05, radius: 0.36 }
+const levels: Wall[][] = [
+  [
+    { x: -0.9, y: -0.425, width: 0.12, height: 2.15 },
+    { x: 0, y: 0.475, width: 0.12, height: 2.05 },
+    { x: 0.9, y: -0.425, width: 0.12, height: 2.15 },
+  ],
+  [
+    { x: -1.35, y: 0.45, width: 0.12, height: 2.1 },
+    { x: -0.45, y: -0.45, width: 0.12, height: 2.1 },
+    { x: 0.45, y: 0.45, width: 0.12, height: 2.1 },
+    { x: 1.28, y: -0.45, width: 0.12, height: 2.1 },
+  ],
+  [
+    { x: -1.15, y: -0.48, width: 0.12, height: 2.04 },
+    { x: -0.25, y: 0.48, width: 0.12, height: 2.04 },
+    { x: 0.65, y: -0.48, width: 0.12, height: 2.04 },
+    { x: 1.35, y: 0.3, width: 0.12, height: 2.4 },
+    { x: -0.7, y: 0.15, width: 0.85, height: 0.12 },
+    { x: 0.2, y: -0.2, width: 0.85, height: 0.12 },
+  ],
+  [
+    { x: -1.35, y: -0.5, width: 0.12, height: 2 },
+    { x: -0.65, y: 0.5, width: 0.12, height: 2 },
+    { x: 0.05, y: -0.5, width: 0.12, height: 2 },
+    { x: 0.75, y: 0.5, width: 0.12, height: 2 },
+    { x: 1.35, y: -0.45, width: 0.12, height: 2.1 },
+    { x: -1, y: -0.05, width: 0.6, height: 0.12 },
+    { x: 0.4, y: 0.05, width: 0.6, height: 0.12 },
+  ],
+  [
+    { x: -1.45, y: 0.45, width: 0.12, height: 2.1 },
+    { x: -0.8, y: -0.45, width: 0.12, height: 2.1 },
+    { x: -0.15, y: 0.45, width: 0.12, height: 2.1 },
+    { x: 0.5, y: -0.45, width: 0.12, height: 2.1 },
+    { x: 0.95, y: 0.45, width: 0.12, height: 2.1 },
+    { x: -1.1, y: 0.05, width: 0.55, height: 0.12 },
+    { x: 0.25, y: -0.05, width: 0.55, height: 0.12 },
+  ],
+]
+const goal = { x: 1.42, y: 0.98, radius: 0.42 }
+const ballRadius = 0.2
 
 function App() {
   const [name, setName] = useState('')
@@ -33,6 +76,7 @@ function App() {
   const [players, setPlayers] = useState<Players>({ x: null, y: null })
   const [myAxis, setMyAxis] = useState<Axis | null>(null)
   const [joinError, setJoinError] = useState('')
+  const [level, setLevel] = useState(1)
   const socketRef = useRef<WebSocket | null>(null)
   const sceneContainerRef = useRef<HTMLDivElement | null>(null)
   const plateRef = useRef<THREE.Group | null>(null)
@@ -69,10 +113,14 @@ function App() {
           Number.isFinite(message.ball?.rotation?.x) &&
           Number.isFinite(message.ball?.rotation?.y) &&
           Number.isFinite(message.ball?.rotation?.z) &&
-          typeof message.ball?.won === 'boolean'
+          typeof message.ball?.won === 'boolean' &&
+          Number.isInteger(message.level) &&
+          message.level >= 1 &&
+          message.level <= levels.length
         ) {
           rotationRef.current = message.rotation
           ballStateRef.current = message.ball
+          setLevel(message.level)
           setWon(message.ball.won)
           plateRef.current?.rotation.set(message.rotation.x, message.rotation.y, 0)
           ballRef.current?.position.set(
@@ -165,6 +213,7 @@ function App() {
     plateRef.current = plate
     plate.rotation.set(rotationRef.current.x, rotationRef.current.y, 0)
 
+    const levelWalls = levels[level - 1]
     const plateShape = new THREE.Shape()
     plateShape.moveTo(-2, -1.5)
     plateShape.lineTo(2, -1.5)
@@ -196,7 +245,7 @@ function App() {
     surface.receiveShadow = true
     plate.add(surface)
 
-    const ballGeometry = new THREE.SphereGeometry(0.2, 32, 24)
+    const ballGeometry = new THREE.SphereGeometry(ballRadius, 32, 24)
     const ballMaterial = new THREE.MeshStandardMaterial({
       color: '#ff9f43',
       roughness: 0.35,
@@ -222,7 +271,7 @@ function App() {
       roughness: 0.8,
     })
     const wallGeometries: THREE.BoxGeometry[] = []
-    for (const wall of mazeWalls) {
+    for (const wall of [...edgeWalls, ...levelWalls]) {
       const geometry = new THREE.BoxGeometry(wall.width, wall.height, 0.22)
       const mesh = new THREE.Mesh(geometry, wallMaterial)
       mesh.position.set(wall.x, wall.y, 0.11)
@@ -299,7 +348,7 @@ function App() {
       renderer.dispose()
       renderer.domElement.remove()
     }
-  }, [])
+  }, [level])
 
   function joinAxis(axis: Axis) {
     if (
@@ -366,18 +415,22 @@ function App() {
         </button>
       </form>
 
-      <h2>Labyrinth</h2>
+      <h2>Labyrinth – Level {level} von {levels.length}</h2>
       <div
         ref={sceneContainerRef}
         className="three-scene"
         role="img"
-        aria-label="Physikalisches Kugellabyrinth mit einem Zielloch"
+        aria-label={`Physikalisches Kugellabyrinth, Level ${level} von ${levels.length}, mit Zielloch`}
       />
       <p className="scene-hint">
-        Steuert die Kugel gemeinsam vom Start unten links durch das Labyrinth bis zum Loch oben rechts.
+        Steuert die Kugel gemeinsam vom Start unten links durch das Labyrinth bis zum Zielloch.
       </p>
       <p className={won ? 'game-status game-won' : 'game-status'} role="status" aria-live="polite">
-        {won ? 'Gewonnen! Die Kugel ist im Loch.' : 'Ziel: die Kugel ins Loch rollen.'}
+        {won
+          ? level === levels.length
+            ? 'Gewonnen! Alle fünf Level geschafft.'
+            : `Level ${level} geschafft! Das nächste Level startet gleich.`
+          : `Ziel: Kugel ins Loch rollen – Level ${level} von ${levels.length}.`}
       </p>
       <section className="plate-players" aria-label="Steuerplätze für die Platte">
         <div className="plate-player">
