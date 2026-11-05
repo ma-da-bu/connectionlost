@@ -15,6 +15,7 @@ function App() {
   const [connected, setConnected] = useState(false)
   const socketRef = useRef<WebSocket | null>(null)
   const sceneContainerRef = useRef<HTMLDivElement | null>(null)
+  const cubeRef = useRef<THREE.Mesh | null>(null)
 
   useEffect(() => {
     const socket = new WebSocket(
@@ -92,6 +93,8 @@ function App() {
     const material = new THREE.MeshStandardMaterial({ color: '#69b7ff' })
     const cube = new THREE.Mesh(geometry, material)
     scene.add(cube)
+    cubeRef.current = cube
+    cube.rotation.set(0.3, 0.4, 0)
 
     scene.add(new THREE.AmbientLight(0xffffff, 1.5))
 
@@ -113,8 +116,6 @@ function App() {
 
     function animate() {
       animationId = requestAnimationFrame(animate)
-      cube.rotation.x += 0.005
-      cube.rotation.y += 0.01
       renderer.render(scene, camera)
     }
 
@@ -129,6 +130,12 @@ function App() {
       renderer.domElement.remove()
     }
   }, [])
+
+  function tiltCube(axis: 'x' | 'y', direction: number) {
+    if (!cubeRef.current) return
+
+    cubeRef.current.rotation[axis] += direction * Math.PI / 12
+  }
 
   return (
     <main className="chat">
@@ -176,8 +183,22 @@ function App() {
         ref={sceneContainerRef}
         className="three-scene"
         role="img"
-        aria-label="Rotierender 3D-Würfel"
+        aria-label="Über Buttons kippbarer 3D-Würfel"
       />
+      <div className="cube-controls" role="group" aria-label="Würfel kippen">
+        <button type="button" onClick={() => tiltCube('x', -1)}>
+          X −15°
+        </button>
+        <button type="button" onClick={() => tiltCube('x', 1)}>
+          X +15°
+        </button>
+        <button type="button" onClick={() => tiltCube('y', -1)}>
+          Y −15°
+        </button>
+        <button type="button" onClick={() => tiltCube('y', 1)}>
+          Y +15°
+        </button>
+    </div>
     </main>
   )
 }

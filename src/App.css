@@ -71,3 +71,11 @@
   overflow: hidden;
   border-radius: 8px;
 }
+
+.cube-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
