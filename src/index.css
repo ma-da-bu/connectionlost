@@ -109,3 +109,28 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+:root {
+  color-scheme: light;
+  color: #29233d;
+  background: #f3edfb;
+  font-family: var(--sans);
+  font-synthesis: none;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 12% 8%, #fff7dd 0, transparent 34rem),
+    radial-gradient(ellipse at 90% 25%, #f5dff2 0, transparent 36rem),
+    linear-gradient(160deg, #f8f4ff 0%, #f2eefb 55%, #fff8f1 100%);
+}
+
+#root {
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  border: 0;
+  text-align: left;
+}

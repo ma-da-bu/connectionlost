@@ -241,7 +241,7 @@ server.on('connection', (socket) => {
       ) return
       rotation[data.axis] = Math.max(
         -0.7,
-        Math.min(0.7, rotation[data.axis] + data.direction * Math.PI / 36),
+        Math.min(0.7, rotation[data.axis] + data.direction * Math.PI / 90),
       )
       sendSceneState()
       return

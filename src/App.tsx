@@ -78,6 +78,7 @@ function App() {
   const [joinError, setJoinError] = useState('')
   const [level, setLevel] = useState(1)
   const socketRef = useRef<WebSocket | null>(null)
+  const tiltIntervalRef = useRef<number | null>(null)
   const sceneContainerRef = useRef<HTMLDivElement | null>(null)
   const plateRef = useRef<THREE.Group | null>(null)
   const ballRef = useRef<THREE.Mesh | null>(null)
@@ -122,17 +123,6 @@ function App() {
           ballStateRef.current = message.ball
           setLevel(message.level)
           setWon(message.ball.won)
-          plateRef.current?.rotation.set(message.rotation.x, message.rotation.y, 0)
-          ballRef.current?.position.set(
-            message.ball.position.x,
-            message.ball.position.y,
-            message.ball.position.z,
-          )
-          ballRef.current?.rotation.set(
-            message.ball.rotation.x,
-            message.ball.rotation.y,
-            message.ball.rotation.z,
-          )
           return
         }
 
@@ -168,6 +158,9 @@ function App() {
     }
 
     return () => {
+      if (tiltIntervalRef.current !== null) {
+        window.clearInterval(tiltIntervalRef.current)
+      }
       socket.onopen = null
       socket.onclose = null
       socket.onmessage = null
@@ -197,7 +190,7 @@ function App() {
     if (!container) return
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#101827')
+    scene.background = new THREE.Color('#211c35')
 
     const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100)
     camera.position.set(0, 0, 8)
@@ -205,7 +198,11 @@ function App() {
     const renderer = new THREE.WebGLRenderer({ antialias: true })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.setSize(container.clientWidth, container.clientHeight)
+    renderer.outputColorSpace = THREE.SRGBColorSpace
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1.15
     renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
     container.appendChild(renderer.domElement)
 
     const plate = new THREE.Group()
@@ -237,7 +234,7 @@ function App() {
     })
     plateGeometry.translate(0, 0, -0.14)
     const plateMaterial = new THREE.MeshStandardMaterial({
-      color: '#69b7ff',
+      color: '#8b79dc',
       roughness: 0.8,
       metalness: 0.05,
     })
@@ -267,7 +264,7 @@ function App() {
     ballRef.current = ball
 
     const wallMaterial = new THREE.MeshStandardMaterial({
-      color: '#f4d28b',
+      color: '#ffe2a0',
       roughness: 0.8,
     })
     const wallGeometries: THREE.BoxGeometry[] = []
@@ -300,11 +297,18 @@ function App() {
     goalRing.position.set(goal.x, goal.y, 0.012)
     plate.add(goalRing)
 
-    scene.add(new THREE.AmbientLight(0xffffff, 1.5))
+    scene.add(new THREE.HemisphereLight(0xfff0d8, 0x48385f, 1.25))
+    scene.add(new THREE.AmbientLight(0xffffff, 0.75))
 
-    const light = new THREE.DirectionalLight(0xffffff, 3)
-    light.position.set(-2, 4, 7)
+    const light = new THREE.DirectionalLight(0xfff4e3, 3)
+    light.position.set(-3, 5, 6)
     light.castShadow = true
+    light.shadow.mapSize.set(1024, 1024)
+    light.shadow.camera.left = -3
+    light.shadow.camera.right = 3
+    light.shadow.camera.top = 3
+    light.shadow.camera.bottom = -3
+    light.shadow.radius = 5
     scene.add(light)
 
     const resizeObserver = new ResizeObserver(() => {
@@ -322,9 +326,51 @@ function App() {
     resizeObserver.observe(container)
 
     let animationId = 0
+    const clock = new THREE.Clock()
 
     function animate() {
       animationId = requestAnimationFrame(animate)
+      const delta = Math.min(clock.getDelta(), 0.05)
+      const smoothing = 1 - Math.exp(-delta * 18)
+      if (plateRef.current) {
+        plateRef.current.rotation.x = THREE.MathUtils.lerp(
+          plateRef.current.rotation.x,
+          rotationRef.current.x,
+          smoothing,
+        )
+        plateRef.current.rotation.y = THREE.MathUtils.lerp(
+          plateRef.current.rotation.y,
+          rotationRef.current.y,
+          smoothing,
+        )
+      }
+      if (ballRef.current) {
+        ballRef.current.position.x = THREE.MathUtils.lerp(
+          ballRef.current.position.x,
+          ballStateRef.current.position.x,
+          smoothing,
+        )
+        ballRef.current.position.y = THREE.MathUtils.lerp(
+          ballRef.current.position.y,
+          ballStateRef.current.position.y,
+          smoothing,
+        )
+        ballRef.current.position.z = THREE.MathUtils.lerp(
+          ballRef.current.position.z,
+          ballStateRef.current.position.z,
+          smoothing,
+        )
+        ballRef.current.rotation.x = THREE.MathUtils.lerp(
+          ballRef.current.rotation.x,
+          ballStateRef.current.rotation.x,
+          smoothing,
+        )
+        ballRef.current.rotation.y = THREE.MathUtils.lerp(
+          ballRef.current.rotation.y,
+          ballStateRef.current.rotation.y,
+          smoothing,
+        )
+      }
       renderer.render(scene, camera)
     }
 
@@ -374,116 +420,189 @@ function App() {
     socketRef.current.send(JSON.stringify({ type: 'plate-tilt', axis, direction }))
   }
 
+  function startTilting(axis: Axis, direction: number) {
+    if (tiltIntervalRef.current !== null) {
+      window.clearInterval(tiltIntervalRef.current)
+    }
+    tiltIntervalRef.current = window.setInterval(() => {
+      tiltPlate(axis, direction)
+    }, 110)
+  }
+
+  function stopTilting() {
+    if (tiltIntervalRef.current !== null) {
+      window.clearInterval(tiltIntervalRef.current)
+      tiltIntervalRef.current = null
+    }
+  }
+
   return (
     <main className="chat">
-      <h1>Connectionlost Chat</h1>
-      <p role="status">
-        {connected ? 'Verbunden' : 'Nicht verbunden – Seite neu laden'}
-      </p>
+      <header className="hero">
+        <div>
+          <p className="eyebrow">CO-OP ARCADE · ZWEI SPIELER</p>
+          <h1>Connectionlost <span>Labyrinth</span></h1>
+          <p className="hero-copy">Zwei Achsen. Eine Kugel. Bitte nicht streiten. 😄</p>
+        </div>
+        <div className={connected ? 'connection-pill is-connected' : 'connection-pill'}>
+          <span className="connection-dot" />
+          {connected ? 'Online' : 'Verbindung wird gesucht'}
+        </div>
+      </header>
 
-      <label>
-        Dein Name
+      <label className="name-field">
+        <span>Dein Spielername</span>
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
           maxLength={30}
-          placeholder="Dein Name"
+          placeholder="Wie sollen wir dich nennen?"
         />
       </label>
 
-      <section className="messages" role="log" aria-label="Chat">
-        {messages.length === 0 && <p>Noch keine Nachrichten.</p>}
+      <section className="game-card" aria-label="Kugel-Labyrinth">
+        <div className="game-heading">
+          <div>
+            <p className="eyebrow">DIE MISSION</p>
+            <h2>Level {level}<span> / {levels.length}</span></h2>
+          </div>
+          <div className="level-dots" aria-label={`Level ${level} von ${levels.length}`}>
+            {levels.map((_, index) => (
+              <span
+                key={index}
+                className={index + 1 <= level ? 'level-dot is-active' : 'level-dot'}
+              />
+            ))}
+          </div>
+        </div>
 
-        {messages.map((message, index) => (
-          <article key={index}>
-            <strong>{message.name}</strong>
-            <p>{message.text}</p>
-          </article>
-        ))}
+        <div
+          ref={sceneContainerRef}
+          className="three-scene"
+          role="img"
+          aria-label={`Physikalisches Kugellabyrinth, Level ${level} von ${levels.length}, mit Zielloch`}
+        />
+
+        <div className={won ? 'game-status game-won' : 'game-status'} role="status" aria-live="polite">
+          <span className="status-emoji">{won ? '🎉' : '🎯'}</span>
+          <span>
+            {won
+              ? level === levels.length
+                ? 'MEGA! Ihr habt alle fünf Level geschafft!'
+                : `Level ${level} geschafft! Nächstes Level kommt gleich …`
+              : 'Bringt die Kugel zum Loch. Die Wand ist stärker als dein Ego.'}
+          </span>
+        </div>
+        <p className="scene-hint">Tipp: Kleine Neigungen sind oft schlauer als Vollgas.</p>
       </section>
 
-      <form onSubmit={send}>
-        <input
-          aria-label="Nachricht"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          maxLength={2000}
-          placeholder="Deine Nachricht …"
-        />
-        <button disabled={!connected || !name.trim() || !text.trim()}>
-          Senden
-        </button>
-      </form>
-
-      <h2>Labyrinth – Level {level} von {levels.length}</h2>
-      <div
-        ref={sceneContainerRef}
-        className="three-scene"
-        role="img"
-        aria-label={`Physikalisches Kugellabyrinth, Level ${level} von ${levels.length}, mit Zielloch`}
-      />
-      <p className="scene-hint">
-        Steuert die Kugel gemeinsam vom Start unten links durch das Labyrinth bis zum Zielloch.
-      </p>
-      <p className={won ? 'game-status game-won' : 'game-status'} role="status" aria-live="polite">
-        {won
-          ? level === levels.length
-            ? 'Gewonnen! Alle fünf Level geschafft.'
-            : `Level ${level} geschafft! Das nächste Level startet gleich.`
-          : `Ziel: Kugel ins Loch rollen – Level ${level} von ${levels.length}.`}
-      </p>
       <section className="plate-players" aria-label="Steuerplätze für die Platte">
-        <div className="plate-player">
-          <div>
-            <strong>X-Achse</strong>
-            <span>{players.x ?? 'Noch frei'}</span>
+        <div className={myAxis === 'x' ? 'plate-player is-yours' : 'plate-player'}>
+          <div className="player-axis">
+            <span className="axis-icon axis-x">↔</span>
+            <div>
+              <strong>X-Achse</strong>
+              <span>{players.x ?? 'Noch frei – schnapp sie dir!'}</span>
+            </div>
           </div>
           {myAxis === 'x' ? (
             <div className="plate-controls" role="group" aria-label="X-Achse bewegen">
-              <button type="button" disabled={!connected} onClick={() => tiltPlate('x', -1)}>
-                X −5°
-              </button>
-              <button type="button" disabled={!connected} onClick={() => tiltPlate('x', 1)}>
-                X +5°
-              </button>
+              <button
+                type="button"
+                disabled={!connected}
+                onClick={() => tiltPlate('x', -1)}
+                onPointerDown={() => startTilting('x', -1)}
+                onPointerUp={stopTilting}
+                onPointerLeave={stopTilting}
+                onPointerCancel={stopTilting}
+              >← Links</button>
+              <button
+                type="button"
+                disabled={!connected}
+                onClick={() => tiltPlate('x', 1)}
+                onPointerDown={() => startTilting('x', 1)}
+                onPointerUp={stopTilting}
+                onPointerLeave={stopTilting}
+                onPointerCancel={stopTilting}
+              >Rechts →</button>
             </div>
           ) : (
             <button
+              className="join-button"
               type="button"
               disabled={!connected || !name.trim() || Boolean(myAxis) || Boolean(players.x)}
               onClick={() => joinAxis('x')}
             >
-              {players.x ? 'X-Platz belegt' : 'X-Steuerung beitreten'}
+              {players.x ? 'Schon vergeben 😎' : 'X-Team beitreten'}
             </button>
           )}
         </div>
-        <div className="plate-player">
-          <div>
-            <strong>Y-Achse</strong>
-            <span>{players.y ?? 'Noch frei'}</span>
+        <div className={myAxis === 'y' ? 'plate-player is-yours' : 'plate-player'}>
+          <div className="player-axis">
+            <span className="axis-icon axis-y">↕</span>
+            <div>
+              <strong>Y-Achse</strong>
+              <span>{players.y ?? 'Noch frei – schnapp sie dir!'}</span>
+            </div>
           </div>
           {myAxis === 'y' ? (
             <div className="plate-controls" role="group" aria-label="Y-Achse bewegen">
-              <button type="button" disabled={!connected} onClick={() => tiltPlate('y', -1)}>
-                Y −5°
-              </button>
-              <button type="button" disabled={!connected} onClick={() => tiltPlate('y', 1)}>
-                Y +5°
-              </button>
+              <button
+                type="button"
+                disabled={!connected}
+                onClick={() => tiltPlate('y', -1)}
+                onPointerDown={() => startTilting('y', -1)}
+                onPointerUp={stopTilting}
+                onPointerLeave={stopTilting}
+                onPointerCancel={stopTilting}
+              >↓ Runter</button>
+              <button
+                type="button"
+                disabled={!connected}
+                onClick={() => tiltPlate('y', 1)}
+                onPointerDown={() => startTilting('y', 1)}
+                onPointerUp={stopTilting}
+                onPointerLeave={stopTilting}
+                onPointerCancel={stopTilting}
+              >Hoch ↑</button>
             </div>
           ) : (
             <button
+              className="join-button"
               type="button"
               disabled={!connected || !name.trim() || Boolean(myAxis) || Boolean(players.y)}
               onClick={() => joinAxis('y')}
             >
-              {players.y ? 'Y-Platz belegt' : 'Y-Steuerung beitreten'}
+              {players.y ? 'Schon vergeben 😎' : 'Y-Team beitreten'}
             </button>
           )}
         </div>
       </section>
-      {myAxis && <p role="status">Du steuerst die {myAxis.toUpperCase()}-Achse.</p>}
+      {myAxis && <p className="role-note">✨ Du bist am Steuer der {myAxis.toUpperCase()}-Achse.</p>}
       {joinError && <p className="join-error" role="alert">{joinError}</p>}
+
+      <details className="chat-drawer">
+        <summary>💬 Team-Chat <span>{messages.length ? `${messages.length} Nachrichten` : 'Absprechen erlaubt!'}</span></summary>
+        <section className="messages" role="log" aria-label="Chat">
+          {messages.length === 0 && <p>Noch keine Nachrichten. Wer lenkt, wer bremst? 🤔</p>}
+          {messages.map((message, index) => (
+            <article key={index}>
+              <strong>{message.name}</strong>
+              <p>{message.text}</p>
+            </article>
+          ))}
+        </section>
+        <form onSubmit={send}>
+          <input
+            aria-label="Nachricht"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            maxLength={2000}
+            placeholder="Sag deinem Team, was Sache ist …"
+          />
+          <button disabled={!connected || !name.trim() || !text.trim()}>Senden ✉</button>
+        </form>
+      </details>
     </main>
   )
 }
