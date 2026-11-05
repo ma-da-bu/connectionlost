@@ -79,3 +79,43 @@
   gap: 8px;
   margin-top: 12px;
 }
+
+.cube-players {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.cube-player {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #aaa;
+  border-radius: 8px;
+}
+
+.cube-player > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.cube-player > div:first-child span {
+  overflow-wrap: anywhere;
+}
+
+.cube-player .cube-controls {
+  margin-top: 0;
+}
+
+.join-error {
+  color: #b42318;
+}
+
+@media (max-width: 480px) {
+  .cube-player {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
