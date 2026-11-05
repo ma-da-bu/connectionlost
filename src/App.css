@@ -141,6 +141,13 @@
   letter-spacing: 0;
 }
 
+.level-name {
+  margin-top: 2px;
+  color: #8d7ba6;
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
 .level-dots {
   display: flex;
   gap: 7px;

@@ -6,65 +6,61 @@ const server = new WebSocketServer({
   maxPayload: 16 * 1024,
 })
 
-const levels = [
-  {
-    start: { x: -1.55, y: -1.05 },
-    goal: { x: 1.42, y: 0.98, radius: 0.42 },
-    walls: [
-      { x: -0.9, y: -0.425, width: 0.12, height: 2.15 },
-      { x: 0, y: 0.475, width: 0.12, height: 2.05 },
-      { x: 0.9, y: -0.425, width: 0.12, height: 2.15 },
-    ],
-  },
-  {
-    start: { x: -1.55, y: -1.05 },
-    goal: { x: 1.42, y: 0.98, radius: 0.42 },
-    walls: [
-      { x: -1.35, y: 0.45, width: 0.12, height: 2.1 },
-      { x: -0.45, y: -0.45, width: 0.12, height: 2.1 },
-      { x: 0.45, y: 0.45, width: 0.12, height: 2.1 },
-      { x: 1.28, y: -0.45, width: 0.12, height: 2.1 },
-    ],
-  },
-  {
-    start: { x: -1.55, y: -1.05 },
-    goal: { x: 1.42, y: 0.98, radius: 0.42 },
-    walls: [
-      { x: -1.15, y: -0.48, width: 0.12, height: 2.04 },
-      { x: -0.25, y: 0.48, width: 0.12, height: 2.04 },
-      { x: 0.65, y: -0.48, width: 0.12, height: 2.04 },
-      { x: 1.35, y: 0.3, width: 0.12, height: 2.4 },
-      { x: -0.7, y: 0.15, width: 0.85, height: 0.12 },
-      { x: 0.2, y: -0.2, width: 0.85, height: 0.12 },
-    ],
-  },
-  {
-    start: { x: -1.55, y: -1.05 },
-    goal: { x: 1.42, y: 0.98, radius: 0.42 },
-    walls: [
-      { x: -1.35, y: -0.5, width: 0.12, height: 2 },
-      { x: -0.65, y: 0.5, width: 0.12, height: 2 },
-      { x: 0.05, y: -0.5, width: 0.12, height: 2 },
-      { x: 0.75, y: 0.5, width: 0.12, height: 2 },
-      { x: 1.35, y: -0.45, width: 0.12, height: 2.1 },
-      { x: -1, y: -0.05, width: 0.6, height: 0.12 },
-      { x: 0.4, y: 0.05, width: 0.6, height: 0.12 },
-    ],
-  },
-  {
-    start: { x: -1.55, y: -1.05 },
-    goal: { x: 1.42, y: 0.98, radius: 0.42 },
-    walls: [
-      { x: -1.45, y: 0.45, width: 0.12, height: 2.1 },
-      { x: -0.8, y: -0.45, width: 0.12, height: 2.1 },
-      { x: -0.15, y: 0.45, width: 0.12, height: 2.1 },
-      { x: 0.5, y: -0.45, width: 0.12, height: 2.1 },
-      { x: 0.95, y: 0.45, width: 0.12, height: 2.1 },
-      { x: -1.1, y: 0.05, width: 0.55, height: 0.12 },
-      { x: 0.25, y: -0.05, width: 0.55, height: 0.12 },
-    ],
-  },
+const levelGates = [
+  [{ x: 0, gapY: -0.05, gapSize: 1.65 }],
+  [
+    { x: -0.55, gapY: -0.4, gapSize: 1.55 },
+    { x: 0.8, gapY: 0.65, gapSize: 1.55 },
+  ],
+  [
+    { x: -1, gapY: -0.55, gapSize: 1.55 },
+    { x: 0, gapY: 0.05, gapSize: 1.5 },
+    { x: 0.95, gapY: 0.75, gapSize: 1.5 },
+  ],
+  [
+    { x: -1.05, gapY: -0.7, gapSize: 1.5 },
+    { x: -0.1, gapY: 0.05, gapSize: 1.45 },
+    { x: 0.85, gapY: 0.75, gapSize: 1.45 },
+  ],
+  [
+    { x: -1.05, gapY: -0.8, gapSize: 1.45 },
+    { x: -0.25, gapY: -0.2, gapSize: 1.4 },
+    { x: 0.55, gapY: 0.4, gapSize: 1.4 },
+    { x: 1.05, gapY: 0.8, gapSize: 1.45 },
+  ],
 ]
+const start = { x: -1.55, y: -1.05 }
+const goal = { x: 1.28, y: 1.02, radius: 0.5 }
+const buildGateWalls = (gates) => gates.flatMap(({ x, gapY, gapSize }) => {
+  const gapBottom = gapY - gapSize / 2
+  const gapTop = gapY + gapSize / 2
+  const walls = []
+  const lowerHeight = gapBottom + 1.38
+  const upperHeight = 1.38 - gapTop
+
+  if (lowerHeight > 0) {
+    walls.push({
+      x,
+      y: -1.38 + lowerHeight / 2,
+      width: 0.12,
+      height: lowerHeight,
+    })
+  }
+  if (upperHeight > 0) {
+    walls.push({
+      x,
+      y: gapTop + upperHeight / 2,
+      width: 0.12,
+      height: upperHeight,
+    })
+  }
+  return walls
+})
+const levels = levelGates.map((gates) => ({
+  start,
+  goal,
+  walls: buildGateWalls(gates),
+}))
 const rotation = { x: 0, y: 0 }
 const players = { x: null, y: null }
 let levelIndex = 0
@@ -72,7 +68,7 @@ let wonAt = 0
 const levelCount = levels.length
 const currentLevel = () => levels[levelIndex]
 const ball = {
-  position: { x: levels[0].start.x, y: levels[0].start.y, z: 0.2 },
+  position: { x: start.x, y: start.y, z: 0.2 },
   velocity: { x: 0, y: 0, z: 0 },
   rotation: { x: 0, y: 0, z: 0 },
   falling: false,
