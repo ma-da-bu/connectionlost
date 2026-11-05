@@ -18,8 +18,7 @@ type BallState = {
   won: boolean
 }
 
-type Wall = { x: number; y: number; width: number; height: number }
-type Gate = { x: number; gapY: number; gapSize: number }
+type Wall = { x: number; y: number; width: number; height: number; angle?: number }
 
 const edgeWalls: Wall[] = [
   { x: 0, y: -1.44, width: 4, height: 0.12 },
@@ -27,59 +26,48 @@ const edgeWalls: Wall[] = [
   { x: -1.94, y: 0, width: 0.12, height: 3 },
   { x: 1.94, y: 0, width: 0.12, height: 3 },
 ]
-const levelGates: Gate[][] = [
-  [{ x: 0, gapY: -0.05, gapSize: 1.65 }],
+const levelNames = [
+  'Süßigkeiten-Slalom',
+  'Zickzack-Zirkus',
+  'Schräglagen-Alarm',
+  'Insel-Hopping',
+  'Flipper-Finale',
+]
+const levels: Wall[][] = [
   [
-    { x: -0.55, gapY: -0.4, gapSize: 1.55 },
-    { x: 0.8, gapY: 0.65, gapSize: 1.55 },
+    { x: -0.58, y: -0.39, width: 1.7, height: 0.12 },
+    { x: 0.58, y: 0.36, width: 1.7, height: 0.12 },
+    { x: -0.4, y: 0.94, width: 1.9, height: 0.12 },
   ],
   [
-    { x: -1, gapY: -0.55, gapSize: 1.55 },
-    { x: 0, gapY: 0.05, gapSize: 1.5 },
-    { x: 0.95, gapY: 0.75, gapSize: 1.5 },
+    { x: -1.18, y: -0.45, width: 0.12, height: 1.65 },
+    { x: -0.3, y: 0.38, width: 0.12, height: 1.65 },
+    { x: 0.58, y: -0.4, width: 0.12, height: 1.6 },
+    { x: 1.25, y: 0.38, width: 0.12, height: 1.4 },
   ],
   [
-    { x: -1.05, gapY: -0.7, gapSize: 1.5 },
-    { x: -0.1, gapY: 0.05, gapSize: 1.45 },
-    { x: 0.85, gapY: 0.75, gapSize: 1.45 },
+    { x: -0.98, y: -0.08, width: 0.14, height: 1.5, angle: -0.22 },
+    { x: -0.12, y: 0.28, width: 0.14, height: 1.55, angle: 0.22 },
+    { x: 0.75, y: 0.02, width: 0.14, height: 1.5, angle: -0.22 },
+    { x: 1.25, y: 0.78, width: 0.14, height: 0.7, angle: 0.22 },
   ],
   [
-    { x: -1.05, gapY: -0.8, gapSize: 1.45 },
-    { x: -0.25, gapY: -0.2, gapSize: 1.4 },
-    { x: 0.55, gapY: 0.4, gapSize: 1.4 },
-    { x: 1.05, gapY: 0.8, gapSize: 1.45 },
+    { x: -0.72, y: -0.12, width: 1.45, height: 0.13 },
+    { x: 0.72, y: 0.57, width: 1.45, height: 0.13 },
+    { x: 0, y: -0.15, width: 0.13, height: 1.35 },
+    { x: -0.72, y: 0.72, width: 1.45, height: 0.13 },
+  ],
+  [
+    { x: -1.05, y: -0.22, width: 0.14, height: 1.05, angle: -0.42 },
+    { x: -0.35, y: 0.52, width: 0.14, height: 1, angle: 0.4 },
+    { x: 0.35, y: -0.2, width: 0.14, height: 1, angle: -0.4 },
+    { x: 1, y: 0.48, width: 0.14, height: 1, angle: 0.42 },
+    { x: 0.05, y: 0.95, width: 0.85, height: 0.12, angle: -0.12 },
   ],
 ]
-const levelNames = ['Warm-up', 'Zickzack', 'S-Kurve', 'Serpentine', 'Profi-Schlenker']
-const levels: Wall[][] = levelGates.map((gates) =>
-  gates.flatMap(({ x, gapY, gapSize }) => {
-    const gapBottom = gapY - gapSize / 2
-    const gapTop = gapY + gapSize / 2
-    const walls: Wall[] = []
-    const lowerHeight = gapBottom + 1.38
-    const upperHeight = 1.38 - gapTop
-
-    if (lowerHeight > 0) {
-      walls.push({
-        x,
-        y: -1.38 + lowerHeight / 2,
-        width: 0.12,
-        height: lowerHeight,
-      })
-    }
-    if (upperHeight > 0) {
-      walls.push({
-        x,
-        y: gapTop + upperHeight / 2,
-        width: 0.12,
-        height: upperHeight,
-      })
-    }
-    return walls
-  }),
-)
 const goal = { x: 1.28, y: 1.02, radius: 0.5 }
 const ballRadius = 0.2
+const levelColors = ['#ffb85c', '#56d6c9', '#ff789d', '#72a9ff', '#c995ff']
 
 function App() {
   const [name, setName] = useState('')
@@ -277,7 +265,7 @@ function App() {
     ballRef.current = ball
 
     const wallMaterial = new THREE.MeshStandardMaterial({
-      color: '#ffe2a0',
+      color: levelColors[level - 1],
       roughness: 0.8,
     })
     const wallGeometries: THREE.BoxGeometry[] = []
@@ -285,6 +273,7 @@ function App() {
       const geometry = new THREE.BoxGeometry(wall.width, wall.height, 0.22)
       const mesh = new THREE.Mesh(geometry, wallMaterial)
       mesh.position.set(wall.x, wall.y, 0.11)
+      mesh.rotation.z = wall.angle ?? 0
       mesh.castShadow = true
       mesh.receiveShadow = true
       plate.add(mesh)

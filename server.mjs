@@ -6,60 +6,51 @@ const server = new WebSocketServer({
   maxPayload: 16 * 1024,
 })
 
-const levelGates = [
-  [{ x: 0, gapY: -0.05, gapSize: 1.65 }],
+const levelWalls = [
   [
-    { x: -0.55, gapY: -0.4, gapSize: 1.55 },
-    { x: 0.8, gapY: 0.65, gapSize: 1.55 },
+    { x: -0.58, y: -0.39, width: 1.7, height: 0.12 },
+    { x: 0.58, y: 0.36, width: 1.7, height: 0.12 },
+    { x: -0.4, y: 0.94, width: 1.9, height: 0.12 },
   ],
   [
-    { x: -1, gapY: -0.55, gapSize: 1.55 },
-    { x: 0, gapY: 0.05, gapSize: 1.5 },
-    { x: 0.95, gapY: 0.75, gapSize: 1.5 },
+    { x: -1.18, y: -0.45, width: 0.12, height: 1.65 },
+    { x: -0.3, y: 0.38, width: 0.12, height: 1.65 },
+    { x: 0.58, y: -0.4, width: 0.12, height: 1.6 },
+    { x: 1.25, y: 0.38, width: 0.12, height: 1.4 },
   ],
   [
-    { x: -1.05, gapY: -0.7, gapSize: 1.5 },
-    { x: -0.1, gapY: 0.05, gapSize: 1.45 },
-    { x: 0.85, gapY: 0.75, gapSize: 1.45 },
+    { x: -0.98, y: -0.08, width: 0.14, height: 1.5, angle: -0.22 },
+    { x: -0.12, y: 0.28, width: 0.14, height: 1.55, angle: 0.22 },
+    { x: 0.75, y: 0.02, width: 0.14, height: 1.5, angle: -0.22 },
+    { x: 1.25, y: 0.78, width: 0.14, height: 0.7, angle: 0.22 },
   ],
   [
-    { x: -1.05, gapY: -0.8, gapSize: 1.45 },
-    { x: -0.25, gapY: -0.2, gapSize: 1.4 },
-    { x: 0.55, gapY: 0.4, gapSize: 1.4 },
-    { x: 1.05, gapY: 0.8, gapSize: 1.45 },
+    { x: -0.72, y: -0.12, width: 1.45, height: 0.13 },
+    { x: 0.72, y: 0.57, width: 1.45, height: 0.13 },
+    { x: 0, y: -0.15, width: 0.13, height: 1.35 },
+    { x: -0.72, y: 0.72, width: 1.45, height: 0.13 },
+  ],
+  [
+    { x: -1.05, y: -0.22, width: 0.14, height: 1.05, angle: -0.42 },
+    { x: -0.35, y: 0.52, width: 0.14, height: 1, angle: 0.4 },
+    { x: 0.35, y: -0.2, width: 0.14, height: 1, angle: -0.4 },
+    { x: 1, y: 0.48, width: 0.14, height: 1, angle: 0.42 },
+    { x: 0.05, y: 0.95, width: 0.85, height: 0.12, angle: -0.12 },
   ],
 ]
 const start = { x: -1.55, y: -1.05 }
 const goal = { x: 1.28, y: 1.02, radius: 0.5 }
-const buildGateWalls = (gates) => gates.flatMap(({ x, gapY, gapSize }) => {
-  const gapBottom = gapY - gapSize / 2
-  const gapTop = gapY + gapSize / 2
-  const walls = []
-  const lowerHeight = gapBottom + 1.38
-  const upperHeight = 1.38 - gapTop
-
-  if (lowerHeight > 0) {
-    walls.push({
-      x,
-      y: -1.38 + lowerHeight / 2,
-      width: 0.12,
-      height: lowerHeight,
-    })
-  }
-  if (upperHeight > 0) {
-    walls.push({
-      x,
-      y: gapTop + upperHeight / 2,
-      width: 0.12,
-      height: upperHeight,
-    })
-  }
-  return walls
-})
-const levels = levelGates.map((gates) => ({
+const levelStarts = [
   start,
+  start,
+  start,
+  { x: -1.48, y: -1.05 },
+  start,
+]
+const levels = levelWalls.map((walls, index) => ({
+  walls,
+  start: levelStarts[index],
   goal,
-  walls: buildGateWalls(gates),
 }))
 const rotation = { x: 0, y: 0 }
 const players = { x: null, y: null }
@@ -132,30 +123,37 @@ function sendPlayerState() {
 }
 
 function resolveWallCollision(wall) {
+  const angle = wall.angle ?? 0
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const offsetX = ball.position.x - wall.x
+  const offsetY = ball.position.y - wall.y
+  const localX = cos * offsetX + sin * offsetY
+  const localY = -sin * offsetX + cos * offsetY
   const nearestX = Math.max(
-    wall.x - wall.width / 2,
-    Math.min(ball.position.x, wall.x + wall.width / 2),
+    -wall.width / 2,
+    Math.min(localX, wall.width / 2),
   )
   const nearestY = Math.max(
-    wall.y - wall.height / 2,
-    Math.min(ball.position.y, wall.y + wall.height / 2),
+    -wall.height / 2,
+    Math.min(localY, wall.height / 2),
   )
-  let normalX = ball.position.x - nearestX
-  let normalY = ball.position.y - nearestY
+  let normalX = localX - nearestX
+  let normalY = localY - nearestY
   const distance = Math.hypot(normalX, normalY)
   if (distance >= ballRadius) return
 
   let penetration = ballRadius - distance
   if (distance === 0) {
-    const pushX = wall.width / 2 + ballRadius - Math.abs(ball.position.x - wall.x)
-    const pushY = wall.height / 2 + ballRadius - Math.abs(ball.position.y - wall.y)
+    const pushX = wall.width / 2 + ballRadius - Math.abs(localX)
+    const pushY = wall.height / 2 + ballRadius - Math.abs(localY)
     if (pushX < pushY) {
-      normalX = ball.position.x < wall.x ? -1 : 1
+      normalX = localX < 0 ? -1 : 1
       normalY = 0
       penetration = pushX
     } else {
       normalX = 0
-      normalY = ball.position.y < wall.y ? -1 : 1
+      normalY = localY < 0 ? -1 : 1
       penetration = pushY
     }
   } else {
@@ -163,16 +161,18 @@ function resolveWallCollision(wall) {
     normalY /= distance
   }
 
-  ball.position.x += normalX * penetration
-  ball.position.y += normalY * penetration
+  const worldNormalX = cos * normalX - sin * normalY
+  const worldNormalY = sin * normalX + cos * normalY
+  ball.position.x += worldNormalX * penetration
+  ball.position.y += worldNormalY * penetration
 
-  const normalSpeed = ball.velocity.x * normalX + ball.velocity.y * normalY
+  const normalSpeed = ball.velocity.x * worldNormalX + ball.velocity.y * worldNormalY
   if (normalSpeed < 0) {
-    const tangentX = ball.velocity.x - normalSpeed * normalX
-    const tangentY = ball.velocity.y - normalSpeed * normalY
+    const tangentX = ball.velocity.x - normalSpeed * worldNormalX
+    const tangentY = ball.velocity.y - normalSpeed * worldNormalY
     const bounceSpeed = -normalSpeed * 0.16
-    ball.velocity.x = normalX * bounceSpeed + tangentX * 0.985
-    ball.velocity.y = normalY * bounceSpeed + tangentY * 0.985
+    ball.velocity.x = worldNormalX * bounceSpeed + tangentX * 0.985
+    ball.velocity.y = worldNormalY * bounceSpeed + tangentY * 0.985
   }
 }
 
