@@ -81,9 +81,10 @@ function rotateFromPlate(x, y, z) {
   const sinY = Math.sin(rotation.y)
 
   return {
-    x: cosY * x + sinY * sinX * y + sinY * cosX * z,
-    y: cosX * y - sinX * z,
-    z: -sinY * x + cosY * sinX * y + cosY * cosX * z,
+    // Match Three.js Euler order XYZ (Rx * Ry).
+    x: cosY * x + sinY * z,
+    y: sinX * sinY * x + cosX * y - sinX * cosY * z,
+    z: -cosX * sinY * x + sinX * y + cosX * cosY * z,
   }
 }
 
@@ -182,7 +183,9 @@ server.on('connection', (socket) => {
     type: 'plate-state',
     rotation,
     ball: {
-      position: rotateFromPlate(ball.position.x, ball.position.y, ballRadius),
+      position: ball.falling
+        ? ball.position
+        : rotateFromPlate(ball.position.x, ball.position.y, ballRadius),
       rotation: ball.rotation,
       won: ball.won,
     },
@@ -327,10 +330,17 @@ setInterval(() => {
   }
 
   if (!ball.falling && !ball.won) {
-    const accelerationX = (5 / 7) * gravity * Math.sin(rotation.y)
-    const accelerationY = -(5 / 7) * gravity * Math.sin(rotation.x) * Math.cos(rotation.y)
+    const accelerationX = (5 / 7) * gravity * Math.cos(rotation.x) * Math.sin(rotation.y)
+    const accelerationY = -(5 / 7) * gravity * Math.sin(rotation.x)
     const walls = [...edgeWalls, ...currentLevel().walls]
-    const steps = Math.max(1, Math.ceil(delta / (1 / 120)))
+    // Limit travel per step as well as elapsed time to prevent tunnelling.
+    const maxSpeed = Math.hypot(ball.velocity.x, ball.velocity.y)
+      + Math.hypot(accelerationX, accelerationY) * delta
+    const steps = Math.max(
+      1,
+      Math.ceil(delta * 120),
+      Math.ceil(maxSpeed * delta / (ballRadius * 0.25)),
+    )
     const step = delta / steps
 
     for (let index = 0; index < steps && !ball.won; index += 1) {
