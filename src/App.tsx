@@ -81,7 +81,7 @@ function App() {
   const [players, setPlayers] = useState<Players>({ x: null, y: null })
   const [myAxis, setMyAxis] = useState<Axis | null>(null)
   const [joinError, setJoinError] = useState('')
-  const [level, setLevel] = useState(1)
+  const [level, setLevel] = useState(0)
   const [motionEnabled, setMotionEnabled] = useState(false)
   const [motionError, setMotionError] = useState('')
   const socketRef = useRef<WebSocket | null>(null)
@@ -161,8 +161,8 @@ function App() {
           Number.isFinite(message.ball?.rotation?.z) &&
           typeof message.ball?.won === 'boolean' &&
           Number.isInteger(message.level) &&
-          message.level >= 1 &&
-          message.level <= levels.length
+          message.level >= 0 &&
+          message.level < levels.length
         ) {
           rotationRef.current = message.rotation
           ballStateRef.current = message.ball
@@ -256,7 +256,7 @@ function App() {
     plateRef.current = plate
     plate.rotation.set(rotationRef.current.x, rotationRef.current.y, 0)
 
-    const levelWalls = levels[level - 1]
+    const levelWalls = levels[level]
     const plateShape = new THREE.Shape()
     plateShape.moveTo(-2, -1.5)
     plateShape.lineTo(2, -1.5)
@@ -310,7 +310,7 @@ function App() {
     ballRef.current = ball
 
     const wallMaterial = new THREE.MeshStandardMaterial({
-      color: levelColors[level - 1],
+      color: levelColors[level],
       roughness: 0.8,
     })
     const wallGeometries: THREE.BoxGeometry[] = []
@@ -443,6 +443,15 @@ function App() {
     }
   }, [level])
 
+  function resetGame() {
+    if (socketRef.current?.readyState !== WebSocket.OPEN) return
+
+    stopTilting()
+    motionBaselineRef.current = null
+    lastMotionSentRef.current = 0
+    socketRef.current.send(JSON.stringify({ type: 'plate-reset' }))
+  }
+
   function joinAxis(axis: Axis) {
     if (
       !name.trim() ||
@@ -561,14 +570,14 @@ function App() {
         <div className="game-heading">
           <div>
             <p className="eyebrow">DIE MISSION</p>
-            <h2>Level {level}<span> / {levels.length}</span></h2>
-            <p className="level-name">{levelNames[level - 1]}</p>
+            <h2>Level {level}<span> / {levels.length - 1}</span></h2>
+            <p className="level-name">{levelNames[level]}</p>
           </div>
-          <div className="level-dots" aria-label={`Level ${level} von ${levels.length}`}>
+          <div className="level-dots" aria-label={`Level ${level} von ${levels.length - 1}`}>
             {levels.map((_, index) => (
               <span
                 key={index}
-                className={index + 1 <= level ? 'level-dot is-active' : 'level-dot'}
+                className={index <= level ? 'level-dot is-active' : 'level-dot'}
               />
             ))}
           </div>
@@ -578,19 +587,27 @@ function App() {
           ref={sceneContainerRef}
           className="three-scene"
           role="img"
-          aria-label={`Physikalisches Kugellabyrinth, Level ${level} von ${levels.length}, mit Zielloch`}
+          aria-label={`Physikalisches Kugellabyrinth, Level ${level} von ${levels.length - 1}, mit Zielloch`}
         />
 
         <div className={won ? 'game-status game-won' : 'game-status'} role="status" aria-live="polite">
           <span className="status-emoji">{won ? '🎉' : '🎯'}</span>
           <span>
             {won
-              ? level === levels.length
+              ? level === levels.length - 1
                 ? 'MEGA! Ihr habt alle fünf Level geschafft!'
                 : `Level ${level} geschafft! Nächstes Level kommt gleich …`
               : 'Bringt die Kugel zum Loch. Die Wand ist stärker als dein Ego.'}
           </span>
         </div>
+        <button
+          type="button"
+          className="reset-button"
+          disabled={!connected}
+          onClick={resetGame}
+        >
+          Auf Level 0 zurücksetzen
+        </button>
         <p className="scene-hint">Tipp: Kleine Neigungen sind oft schlauer als Vollgas.</p>
       </section>
 

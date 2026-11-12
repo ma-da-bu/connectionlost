@@ -217,6 +217,12 @@
   animation: party 650ms ease-in-out infinite alternate;
 }
 
+.reset-button {
+  display: block;
+  margin: 16px auto 0;
+  background: #eee6fa;
+}
+
 .scene-hint {
   margin: 12px 4px 0;
   color: var(--muted);

@@ -95,7 +95,7 @@ function sendSceneState() {
     type: 'plate-state',
     rotation,
     ball: { position, rotation: ball.rotation, won: ball.won },
-    level: levelIndex + 1,
+    level: levelIndex,
   })
   for (const client of server.clients) {
     if (client.readyState === WebSocket.OPEN) client.send(state)
@@ -186,7 +186,7 @@ server.on('connection', (socket) => {
       rotation: ball.rotation,
       won: ball.won,
     },
-    level: levelIndex + 1,
+    level: levelIndex,
   }))
   sendPlayerState()
 
@@ -196,6 +196,20 @@ server.on('connection', (socket) => {
     try {
       data = JSON.parse(raw.toString())
     } catch {
+      return
+    }
+
+    if (data?.type === 'plate-reset') {
+      levelIndex = 0
+      wonAt = 0
+      rotation.x = 0
+      rotation.y = 0
+      Object.assign(ball.position, { ...currentLevel().start, z: ballRadius })
+      Object.assign(ball.velocity, { x: 0, y: 0, z: 0 })
+      Object.assign(ball.rotation, { x: 0, y: 0, z: 0 })
+      ball.falling = false
+      ball.won = false
+      sendSceneState()
       return
     }
 
