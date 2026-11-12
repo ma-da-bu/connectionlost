@@ -8,38 +8,33 @@ const server = new WebSocketServer({
 
 const levelWalls = [
   [
-    { x: -0.58, y: -0.39, width: 1.7, height: 0.12 },
-    { x: 0.58, y: 0.36, width: 1.7, height: 0.12 },
-    { x: -0.4, y: 0.94, width: 1.9, height: 0.12 },
+    { x: -0.55, y: -0.42, width: 2, height: 0.12 },
+    { x: 0.3, y: -0.03, width: 1.6, height: 0.12 },
+    { x: -0.85, y: 0.72, width: 1.4, height: 0.12 },
   ],
   [
-    { x: -1.18, y: -0.45, width: 0.12, height: 1.65 },
-    { x: -0.3, y: 0.38, width: 0.12, height: 1.65 },
-    { x: 0.58, y: -0.4, width: 0.12, height: 1.6 },
-    { x: 1.25, y: 0.38, width: 0.12, height: 1.4 },
+    { x: -1.05, y: -0.52, width: 0.12, height: 1.72 },
+    { x: -0.15, y: 0.52, width: 0.12, height: 1.72 },
+    { x: 0.75, y: -0.72, width: 0.12, height: 1.32 },
   ],
   [
-    { x: -0.98, y: -0.08, width: 0.14, height: 1.5, angle: -0.22 },
-    { x: -0.12, y: 0.28, width: 0.14, height: 1.55, angle: 0.22 },
-    { x: 0.75, y: 0.02, width: 0.14, height: 1.5, angle: -0.22 },
-    { x: 1.25, y: 0.78, width: 0.14, height: 0.7, angle: 0.22 },
+    { x: -1.05, y: -0.48, width: 0.14, height: 1.5, angle: -0.22 },
+    { x: -0.15, y: 0.48, width: 0.14, height: 1.5, angle: 0.22 },
+    { x: 0.78, y: -0.75, width: 0.14, height: 1.15, angle: -0.22 },
   ],
   [
-    { x: -0.72, y: -0.12, width: 1.45, height: 0.13 },
-    { x: 0.72, y: 0.57, width: 1.45, height: 0.13 },
-    { x: 0, y: -0.15, width: 0.13, height: 1.35 },
-    { x: -0.72, y: 0.72, width: 1.45, height: 0.13 },
+    { x: -0.82, y: -0.35, width: 1.25, height: 0.13 },
+    { x: 0.35, y: -0.35, width: 0.13, height: 1.15 },
+    { x: -0.68, y: 0.65, width: 1.1, height: 0.13 },
   ],
   [
-    { x: -1.05, y: -0.22, width: 0.14, height: 1.05, angle: -0.42 },
-    { x: -0.35, y: 0.52, width: 0.14, height: 1, angle: 0.4 },
-    { x: 0.35, y: -0.2, width: 0.14, height: 1, angle: -0.4 },
-    { x: 1, y: 0.48, width: 0.14, height: 1, angle: 0.42 },
-    { x: 0.05, y: 0.95, width: 0.85, height: 0.12, angle: -0.12 },
+    { x: -1.05, y: -0.48, width: 0.14, height: 1.15, angle: -0.3 },
+    { x: -0.15, y: 0.48, width: 0.14, height: 1.15, angle: 0.3 },
+    { x: 0.78, y: -0.72, width: 0.14, height: 1.15, angle: -0.35 },
   ],
 ]
 const start = { x: -1.55, y: -1.05 }
-const goal = { x: 1.28, y: 1.02, radius: 0.5 }
+const goal = { x: 1.1, y: 0.72, radius: 0.5 }
 const levelStarts = [
   start,
   start,
