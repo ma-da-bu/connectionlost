@@ -1,4 +1,5 @@
 import { WebSocket, WebSocketServer } from 'ws'
+import gameConfig from './shared/game-config.json' with { type: 'json' }
 
 const server = new WebSocketServer({
   host: '0.0.0.0',
@@ -6,42 +7,8 @@ const server = new WebSocketServer({
   maxPayload: 16 * 1024,
 })
 
-const levelWalls = [
-  [
-    { x: -0.55, y: -0.42, width: 2, height: 0.12 },
-    { x: 0.3, y: -0.03, width: 1.6, height: 0.12 },
-    { x: -0.85, y: 0.72, width: 1.4, height: 0.12 },
-  ],
-  [
-    { x: -1.05, y: -0.52, width: 0.12, height: 1.72 },
-    { x: -0.15, y: 0.52, width: 0.12, height: 1.72 },
-    { x: 0.75, y: -0.72, width: 0.12, height: 1.32 },
-  ],
-  [
-    { x: -1.05, y: -0.48, width: 0.14, height: 1.5, angle: -0.22 },
-    { x: -0.15, y: 0.48, width: 0.14, height: 1.5, angle: 0.22 },
-    { x: 0.78, y: -0.75, width: 0.14, height: 1.15, angle: -0.22 },
-  ],
-  [
-    { x: -0.82, y: -0.35, width: 1.25, height: 0.13 },
-    { x: 0.35, y: -0.35, width: 0.13, height: 1.15 },
-    { x: -0.68, y: 0.65, width: 1.1, height: 0.13 },
-  ],
-  [
-    { x: -1.05, y: -0.48, width: 0.14, height: 1.15, angle: -0.3 },
-    { x: -0.15, y: 0.48, width: 0.14, height: 1.15, angle: 0.3 },
-    { x: 0.78, y: -0.72, width: 0.14, height: 1.15, angle: -0.35 },
-  ],
-]
-const start = { x: -1.55, y: -1.05 }
-const goal = { x: 1.1, y: 0.72, radius: 0.5 }
-const levelStarts = [
-  start,
-  start,
-  start,
-  { x: -1.48, y: -1.05 },
-  start,
-]
+// Dieselben Leveldaten werden auch vom Frontend verwendet.
+const { levelWalls, levelStarts, start, goal, ballRadius, edgeWalls } = gameConfig
 const levels = levelWalls.map((walls, index) => ({
   walls,
   start: levelStarts[index],
@@ -54,20 +21,13 @@ let wonAt = 0
 const levelCount = levels.length
 const currentLevel = () => levels[levelIndex]
 const ball = {
-  position: { x: start.x, y: start.y, z: 0.2 },
+  position: { x: start.x, y: start.y, z: ballRadius },
   velocity: { x: 0, y: 0, z: 0 },
   rotation: { x: 0, y: 0, z: 0 },
   falling: false,
   won: false,
 }
-const ballRadius = 0.2
 const gravity = 9.81
-const edgeWalls = [
-  { x: 0, y: -1.44, width: 4, height: 0.12 },
-  { x: 0, y: 1.44, width: 4, height: 0.12 },
-  { x: -1.94, y: 0, width: 0.12, height: 3 },
-  { x: 1.94, y: 0, width: 0.12, height: 3 },
-]
 
 function rotateFromPlate(x, y, z) {
   const cosX = Math.cos(rotation.x)
@@ -83,19 +43,39 @@ function rotateFromPlate(x, y, z) {
   }
 }
 
-function sendSceneState() {
+// Auf der Platte sind Positionen lokal; beim Fallen sind sie Weltkoordinaten.
+function sceneState() {
   const position = ball.falling
     ? ball.position
     : rotateFromPlate(ball.position.x, ball.position.y, ballRadius)
-  const state = JSON.stringify({
+  return JSON.stringify({
     type: 'plate-state',
     rotation,
     ball: { position, rotation: ball.rotation, won: ball.won },
     level: levelIndex,
   })
+}
+
+function sendSceneState() {
+  const state = sceneState()
   for (const client of server.clients) {
     if (client.readyState === WebSocket.OPEN) client.send(state)
   }
+}
+
+function resetBall() {
+  Object.assign(ball.position, { ...currentLevel().start, z: ballRadius })
+  Object.assign(ball.velocity, { x: 0, y: 0, z: 0 })
+  Object.assign(ball.rotation, { x: 0, y: 0, z: 0 })
+  ball.falling = false
+  ball.won = false
+  wonAt = 0
+}
+
+function resetPlate() {
+  rotation.x = 0
+  rotation.y = 0
+  resetBall()
 }
 
 function sendPlayerState() {
@@ -118,6 +98,7 @@ function sendPlayerState() {
   }
 }
 
+// Im lokalen Wandkoordinatensystem genuegt ein Kreis-Rechteck-Kollisionstest.
 function resolveWallCollision(wall) {
   const angle = wall.angle ?? 0
   const cos = Math.cos(angle)
@@ -174,18 +155,7 @@ function resolveWallCollision(wall) {
 
 server.on('connection', (socket) => {
   socket.on('error', console.error)
-  socket.send(JSON.stringify({
-    type: 'plate-state',
-    rotation,
-    ball: {
-      position: ball.falling
-        ? ball.position
-        : rotateFromPlate(ball.position.x, ball.position.y, ballRadius),
-      rotation: ball.rotation,
-      won: ball.won,
-    },
-    level: levelIndex,
-  }))
+  socket.send(sceneState())
   sendPlayerState()
 
   socket.on('message', (raw) => {
@@ -199,14 +169,7 @@ server.on('connection', (socket) => {
 
     if (data?.type === 'plate-reset') {
       levelIndex = 0
-      wonAt = 0
-      rotation.x = 0
-      rotation.y = 0
-      Object.assign(ball.position, { ...currentLevel().start, z: ballRadius })
-      Object.assign(ball.velocity, { x: 0, y: 0, z: 0 })
-      Object.assign(ball.rotation, { x: 0, y: 0, z: 0 })
-      ball.falling = false
-      ball.won = false
+      resetPlate()
       sendSceneState()
       return
     }
@@ -314,21 +277,10 @@ setInterval(() => {
 
   if (ball.won && levelIndex < levelCount - 1 && now - wonAt >= 1800) {
     levelIndex += 1
-    rotation.x = 0
-    rotation.y = 0
-    ball.position.x = currentLevel().start.x
-    ball.position.y = currentLevel().start.y
-    ball.position.z = ballRadius
-    ball.velocity.x = 0
-    ball.velocity.y = 0
-    ball.velocity.z = 0
-    ball.rotation.x = 0
-    ball.rotation.y = 0
-    ball.rotation.z = 0
-    ball.falling = false
-    ball.won = false
+    resetPlate()
   }
 
+  // 5/7 beruecksichtigt die Rotationsenergie einer rollenden Vollkugel.
   if (!ball.falling && !ball.won) {
     const accelerationX = (5 / 7) * gravity * Math.cos(rotation.x) * Math.sin(rotation.y)
     const accelerationY = -(5 / 7) * gravity * Math.sin(rotation.x)
@@ -368,26 +320,13 @@ setInterval(() => {
         wonAt = now
       }
     }
-  } else if (ball.falling && (!ball.won || ball.position.z > -5)) {
+  } else if (ball.falling && ball.position.z > -5) {
     ball.velocity.z -= gravity * delta
     ball.position.x += ball.velocity.x * delta
     ball.position.y += ball.velocity.y * delta
     ball.position.z += ball.velocity.z * delta
     ball.rotation.x += ball.velocity.y * delta / ballRadius
     ball.rotation.y -= ball.velocity.x * delta / ballRadius
-
-    if (ball.position.z < -5 && !ball.won) {
-      ball.position.x = currentLevel().start.x
-      ball.position.y = currentLevel().start.y
-      ball.position.z = ballRadius
-      ball.velocity.x = 0
-      ball.velocity.y = 0
-      ball.velocity.z = 0
-      ball.rotation.x = 0
-      ball.rotation.y = 0
-      ball.rotation.z = 0
-      ball.falling = false
-    }
   }
 
   if (now - lastBroadcastTime >= 33) {

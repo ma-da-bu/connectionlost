@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import './App.css'
 import * as THREE from 'three'
+import gameConfig from '../shared/game-config.json'
 
 type Message = {
   name: string
@@ -22,51 +23,11 @@ type BallState = {
   won: boolean
 }
 
+// Gemeinsame Geometrie verhindert Abweichungen zwischen Anzeige und Kollisionen.
 type Wall = { x: number; y: number; width: number; height: number; angle?: number }
-
-const edgeWalls: Wall[] = [
-  { x: 0, y: -1.44, width: 4, height: 0.12 },
-  { x: 0, y: 1.44, width: 4, height: 0.12 },
-  { x: -1.94, y: 0, width: 0.12, height: 3 },
-  { x: 1.94, y: 0, width: 0.12, height: 3 },
-]
-const levelNames = [
-  'Süßigkeiten-Slalom',
-  'Zickzack-Zirkus',
-  'Schräglagen-Alarm',
-  'Insel-Hopping',
-  'Flipper-Finale',
-]
-const levels: Wall[][] = [
-  [
-    { x: -0.55, y: -0.42, width: 2, height: 0.12 },
-    { x: 0.3, y: -0.03, width: 1.6, height: 0.12 },
-    { x: -0.85, y: 0.72, width: 1.4, height: 0.12 },
-  ],
-  [
-    { x: -1.05, y: -0.52, width: 0.12, height: 1.72 },
-    { x: -0.15, y: 0.52, width: 0.12, height: 1.72 },
-    { x: 0.75, y: -0.72, width: 0.12, height: 1.32 },
-  ],
-  [
-    { x: -1.05, y: -0.48, width: 0.14, height: 1.5, angle: -0.22 },
-    { x: -0.15, y: 0.48, width: 0.14, height: 1.5, angle: 0.22 },
-    { x: 0.78, y: -0.75, width: 0.14, height: 1.15, angle: -0.22 },
-  ],
-  [
-    { x: -0.82, y: -0.35, width: 1.25, height: 0.13 },
-    { x: 0.35, y: -0.35, width: 0.13, height: 1.15 },
-    { x: -0.68, y: 0.65, width: 1.1, height: 0.13 },
-  ],
-  [
-    { x: -1.05, y: -0.48, width: 0.14, height: 1.15, angle: -0.3 },
-    { x: -0.15, y: 0.48, width: 0.14, height: 1.15, angle: 0.3 },
-    { x: 0.78, y: -0.72, width: 0.14, height: 1.15, angle: -0.35 },
-  ],
-]
-const goal = { x: 1.1, y: 0.72, radius: 0.5 }
-const ballRadius = 0.2
-const levelColors = ['#ffb85c', '#56d6c9', '#ff789d', '#72a9ff', '#c995ff']
+const { levelNames, levelColors, goal, ballRadius } = gameConfig
+const edgeWalls: Wall[] = gameConfig.edgeWalls
+const levels: Wall[][] = gameConfig.levelWalls
 
 function App() {
   const [name, setName] = useState('')
@@ -89,7 +50,7 @@ function App() {
   const ballRef = useRef<THREE.Mesh | null>(null)
   const rotationRef = useRef({ x: 0, y: 0 })
   const ballStateRef = useRef<BallState>({
-    position: { x: -1.55, y: -1.05, z: 0.2 },
+    position: { ...gameConfig.start, z: ballRadius },
     rotation: { x: 0, y: 0, z: 0 },
     won: false,
   })
@@ -102,6 +63,7 @@ function App() {
       event.gamma === null
     ) return
 
+    // Die erste Sensormessung legt die neutrale Haltung fest.
     if (motionBaselineRef.current === null) {
       motionBaselineRef.current = { beta: event.beta, gamma: event.gamma }
       return
@@ -130,6 +92,7 @@ function App() {
     lastMotionSentRef.current = now
   }, [])
 
+  // Der Server berechnet die Physik; React uebernimmt nur Status und Darstellung.
   useEffect(() => {
     const socket = new WebSocket(
       'wss://connectionlost.buffon.uber.space/ws'
@@ -207,7 +170,7 @@ function App() {
       socket.onmessage = null
       socket.close()
     }
-  }, [])
+  }, [handleDeviceOrientation])
 
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -231,7 +194,7 @@ function App() {
     if (!container) return
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#211c35')
+    scene.background = new THREE.Color('#20262c')
 
     const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100)
     // View from the near edge; screen-right stays aligned with world X.
@@ -278,7 +241,7 @@ function App() {
     })
     plateGeometry.translate(0, 0, -0.14)
     const plateMaterial = new THREE.MeshStandardMaterial({
-      color: '#8b79dc',
+      color: '#aebbb5',
       roughness: 0.8,
       metalness: 0.05,
     })
@@ -375,6 +338,8 @@ function App() {
     let animationId = 0
     const clock = new THREE.Clock()
 
+    // Netzwerkzust?nde werden zwischen den Servernachrichten weich angenaehert.
+
     function animate() {
       animationId = requestAnimationFrame(animate)
       const delta = Math.min(clock.getDelta(), 0.05)
@@ -424,6 +389,7 @@ function App() {
     animate()
 
     return () => {
+      // Beim Levelwechsel alle GPU-Ressourcen und Beobachter freigeben.
       cancelAnimationFrame(animationId)
       plateRef.current = null
       ballRef.current = null
@@ -555,9 +521,8 @@ function App() {
     <main className="chat">
       <header className="hero">
         <div>
-          <p className="eyebrow">CO-OP ARCADE · ZWEI SPIELER</p>
-          <h1>Connectionlost <span>Labyrinth</span></h1>
-          <p className="hero-copy">Zwei Achsen. Eine Kugel. Bitte nicht streiten. 😄</p>
+          <h1>Connectionlost</h1>
+          <p className="hero-copy">Ein Labyrinth für zwei. Jeder steuert eine Richtung.</p>
         </div>
         <div className={connected ? 'connection-pill is-connected' : 'connection-pill'}>
           <span className="connection-dot" />
@@ -571,14 +536,13 @@ function App() {
           value={name}
           onChange={(event) => setName(event.target.value)}
           maxLength={30}
-          placeholder="Wie sollen wir dich nennen?"
+          placeholder="Name eingeben"
         />
       </label>
 
       <section className="game-card" aria-label="Kugel-Labyrinth">
         <div className="game-heading">
           <div>
-            <p className="eyebrow">DIE MISSION</p>
             <h2>Level {level}<span> / {levels.length - 1}</span></h2>
             <p className="level-name">{levelNames[level]}</p>
           </div>
@@ -600,98 +564,97 @@ function App() {
           aria-label={`Physikalisches Kugellabyrinth, Level ${level} von ${levels.length - 1}, mit Zielloch`}
         />
 
-      <section className="plate-players" aria-label="Steuerplätze für die Platte">
-        <div className={myAxis === 'x' ? 'plate-player is-yours' : 'plate-player'}>
-          <div className="player-axis">
-            <span className="axis-icon axis-x">↔</span>
-            <div>
-              <strong>X-Achse</strong>
-              <span>{players.x ?? 'Noch frei – schnapp sie dir!'}</span>
+          <section className="plate-players" aria-label="Steuerplätze für die Platte">
+            <div className={myAxis === 'x' ? 'plate-player is-yours' : 'plate-player'}>
+              <div className="player-axis">
+                <span className="axis-icon axis-x">↔</span>
+                <div>
+                  <strong>X-Achse</strong>
+                  <span>{players.x ?? 'Frei'}</span>
+                </div>
+              </div>
+              {myAxis === 'x' ? (
+                <div className="plate-controls" role="group" aria-label="X-Achse bewegen">
+                  <button
+                    type="button"
+                    disabled={!connected}
+                    onClick={() => tiltPlate('x', -1)}
+                    onPointerDown={() => startTilting('x', -1)}
+                    onPointerUp={stopTilting}
+                    onPointerLeave={stopTilting}
+                    onPointerCancel={stopTilting}
+                  >← Links</button>
+                  <button
+                    type="button"
+                    disabled={!connected}
+                    onClick={() => tiltPlate('x', 1)}
+                    onPointerDown={() => startTilting('x', 1)}
+                    onPointerUp={stopTilting}
+                    onPointerLeave={stopTilting}
+                    onPointerCancel={stopTilting}
+                  >Rechts →</button>
+                </div>
+              ) : (
+                <button
+                  className="join-button"
+                  type="button"
+                  disabled={!connected || !name.trim() || Boolean(myAxis) || Boolean(players.x)}
+                  onClick={() => joinAxis('x')}
+                >
+                  {players.x ? 'Belegt' : 'Links / rechts steuern'}
+                </button>
+              )}
             </div>
-          </div>
-          {myAxis === 'x' ? (
-            <div className="plate-controls" role="group" aria-label="X-Achse bewegen">
-              <button
-                type="button"
-                disabled={!connected}
-                onClick={() => tiltPlate('x', -1)}
-                onPointerDown={() => startTilting('x', -1)}
-                onPointerUp={stopTilting}
-                onPointerLeave={stopTilting}
-                onPointerCancel={stopTilting}
-              >← Links</button>
-              <button
-                type="button"
-                disabled={!connected}
-                onClick={() => tiltPlate('x', 1)}
-                onPointerDown={() => startTilting('x', 1)}
-                onPointerUp={stopTilting}
-                onPointerLeave={stopTilting}
-                onPointerCancel={stopTilting}
-              >Rechts →</button>
+            <div className={myAxis === 'y' ? 'plate-player is-yours' : 'plate-player'}>
+              <div className="player-axis">
+                <span className="axis-icon axis-y">↕</span>
+                <div>
+                  <strong>Y-Achse</strong>
+                  <span>{players.y ?? 'Frei'}</span>
+                </div>
+              </div>
+              {myAxis === 'y' ? (
+                <div className="plate-controls" role="group" aria-label="Y-Achse bewegen">
+                  <button
+                    type="button"
+                    disabled={!connected}
+                    onClick={() => tiltPlate('y', -1)}
+                    onPointerDown={() => startTilting('y', -1)}
+                    onPointerUp={stopTilting}
+                    onPointerLeave={stopTilting}
+                    onPointerCancel={stopTilting}
+                  >↓ Runter</button>
+                  <button
+                    type="button"
+                    disabled={!connected}
+                    onClick={() => tiltPlate('y', 1)}
+                    onPointerDown={() => startTilting('y', 1)}
+                    onPointerUp={stopTilting}
+                    onPointerLeave={stopTilting}
+                    onPointerCancel={stopTilting}
+                  >Hoch ↑</button>
+                </div>
+              ) : (
+                <button
+                  className="join-button"
+                  type="button"
+                  disabled={!connected || !name.trim() || Boolean(myAxis) || Boolean(players.y)}
+                  onClick={() => joinAxis('y')}
+                >
+                  {players.y ? 'Belegt' : 'Vor / zurück steuern'}
+                </button>
+              )}
             </div>
-          ) : (
-            <button
-              className="join-button"
-              type="button"
-              disabled={!connected || !name.trim() || Boolean(myAxis) || Boolean(players.x)}
-              onClick={() => joinAxis('x')}
-            >
-              {players.x ? 'Schon vergeben 😎' : 'X-Team beitreten'}
-            </button>
-          )}
-        </div>
-        <div className={myAxis === 'y' ? 'plate-player is-yours' : 'plate-player'}>
-          <div className="player-axis">
-            <span className="axis-icon axis-y">↕</span>
-            <div>
-              <strong>Y-Achse</strong>
-              <span>{players.y ?? 'Noch frei – schnapp sie dir!'}</span>
-            </div>
-          </div>
-          {myAxis === 'y' ? (
-            <div className="plate-controls" role="group" aria-label="Y-Achse bewegen">
-              <button
-                type="button"
-                disabled={!connected}
-                onClick={() => tiltPlate('y', -1)}
-                onPointerDown={() => startTilting('y', -1)}
-                onPointerUp={stopTilting}
-                onPointerLeave={stopTilting}
-                onPointerCancel={stopTilting}
-              >↓ Runter</button>
-              <button
-                type="button"
-                disabled={!connected}
-                onClick={() => tiltPlate('y', 1)}
-                onPointerDown={() => startTilting('y', 1)}
-                onPointerUp={stopTilting}
-                onPointerLeave={stopTilting}
-                onPointerCancel={stopTilting}
-              >Hoch ↑</button>
-            </div>
-          ) : (
-            <button
-              className="join-button"
-              type="button"
-              disabled={!connected || !name.trim() || Boolean(myAxis) || Boolean(players.y)}
-              onClick={() => joinAxis('y')}
-            >
-              {players.y ? 'Schon vergeben 😎' : 'Y-Team beitreten'}
-            </button>
-          )}
-        </div>
-      </section>
+          </section>
         </div>
 
         <div className={won ? 'game-status game-won' : 'game-status'} role="status" aria-live="polite">
-          <span className="status-emoji">{won ? '🎉' : '🎯'}</span>
           <span>
             {won
               ? level === levels.length - 1
-                ? 'MEGA! Ihr habt alle fünf Level geschafft!'
-                : `Level ${level} geschafft! Nächstes Level kommt gleich …`
-              : 'Bringt die Kugel zum Loch. Die Wand ist stärker als dein Ego.'}
+                ? 'Alle Level geschafft.'
+                : `Level ${level} geschafft. Das nächste startet gleich.`
+              : 'Neigt die Platte und bringt die Kugel ins Loch.'}
           </span>
         </div>
         <button
@@ -702,17 +665,17 @@ function App() {
         >
           Auf Level 0 zurücksetzen
         </button>
-        <p className="scene-hint">Tipp: Kleine Neigungen sind oft schlauer als Vollgas.</p>
+
       </section>
 
-      {myAxis && <p className="role-note">✨ Du bist am Steuer der {myAxis.toUpperCase()}-Achse.</p>}
+
       {myAxis && (
         <section className="motion-control">
           <div>
-            <strong>📱 Handy-Steuerung</strong>
+            <strong>Mit dem Handy steuern</strong>
             <span>
               {motionEnabled
-                ? 'Bewege dein Handy vorsichtig – gerade halten ist die Mitte.'
+                ? 'Halte dein Handy gerade und neige es langsam.'
                 : 'Drehe dein Handy, um die Platte zu neigen.'}
             </span>
           </div>
@@ -729,9 +692,9 @@ function App() {
       {joinError && <p className="join-error" role="alert">{joinError}</p>}
 
       <details className="chat-drawer">
-        <summary>💬 Team-Chat <span>{messages.length ? `${messages.length} Nachrichten` : 'Absprechen erlaubt!'}</span></summary>
+        <summary>Chat <span>{messages.length ? `${messages.length} Nachrichten` : ''}</span></summary>
         <section className="messages" role="log" aria-label="Chat">
-          {messages.length === 0 && <p>Noch keine Nachrichten. Wer lenkt, wer bremst? 🤔</p>}
+          {messages.length === 0 && <p>Hier könnt ihr euch absprechen.</p>}
           {messages.map((message, index) => (
             <article key={index}>
               <strong>{message.name}</strong>
@@ -745,9 +708,9 @@ function App() {
             value={text}
             onChange={(event) => setText(event.target.value)}
             maxLength={2000}
-            placeholder="Sag deinem Team, was Sache ist …"
+            placeholder="Nachricht schreiben"
           />
-          <button disabled={!connected || !name.trim() || !text.trim()}>Senden ✉</button>
+          <button disabled={!connected || !name.trim() || !text.trim()}>Senden</button>
         </form>
       </details>
     </main>
