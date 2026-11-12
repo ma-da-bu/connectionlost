@@ -438,6 +438,15 @@ function App() {
     }
   }, [level])
 
+  useEffect(() => {
+    if (myAxis) {
+      sceneContainerRef.current?.closest('.game-stage')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      })
+    }
+  }, [myAxis])
+
   function resetGame() {
     if (socketRef.current?.readyState !== WebSocket.OPEN) return
 
@@ -578,33 +587,13 @@ function App() {
           </div>
         </div>
 
+        <div className={myAxis ? 'game-stage is-playing' : 'game-stage'}>
         <div
           ref={sceneContainerRef}
           className="three-scene"
           role="img"
           aria-label={`Physikalisches Kugellabyrinth, Level ${level} von ${levels.length - 1}, mit Zielloch`}
         />
-
-        <div className={won ? 'game-status game-won' : 'game-status'} role="status" aria-live="polite">
-          <span className="status-emoji">{won ? '🎉' : '🎯'}</span>
-          <span>
-            {won
-              ? level === levels.length - 1
-                ? 'MEGA! Ihr habt alle fünf Level geschafft!'
-                : `Level ${level} geschafft! Nächstes Level kommt gleich …`
-              : 'Bringt die Kugel zum Loch. Die Wand ist stärker als dein Ego.'}
-          </span>
-        </div>
-        <button
-          type="button"
-          className="reset-button"
-          disabled={!connected}
-          onClick={resetGame}
-        >
-          Auf Level 0 zurücksetzen
-        </button>
-        <p className="scene-hint">Tipp: Kleine Neigungen sind oft schlauer als Vollgas.</p>
-      </section>
 
       <section className="plate-players" aria-label="Steuerplätze für die Platte">
         <div className={myAxis === 'x' ? 'plate-player is-yours' : 'plate-player'}>
@@ -688,6 +677,29 @@ function App() {
           )}
         </div>
       </section>
+        </div>
+
+        <div className={won ? 'game-status game-won' : 'game-status'} role="status" aria-live="polite">
+          <span className="status-emoji">{won ? '🎉' : '🎯'}</span>
+          <span>
+            {won
+              ? level === levels.length - 1
+                ? 'MEGA! Ihr habt alle fünf Level geschafft!'
+                : `Level ${level} geschafft! Nächstes Level kommt gleich …`
+              : 'Bringt die Kugel zum Loch. Die Wand ist stärker als dein Ego.'}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="reset-button"
+          disabled={!connected}
+          onClick={resetGame}
+        >
+          Auf Level 0 zurücksetzen
+        </button>
+        <p className="scene-hint">Tipp: Kleine Neigungen sind oft schlauer als Vollgas.</p>
+      </section>
+
       {myAxis && <p className="role-note">✨ Du bist am Steuer der {myAxis.toUpperCase()}-Achse.</p>}
       {myAxis && (
         <section className="motion-control">

@@ -556,3 +556,93 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Keep the board and its controls together within the viewport. */
+.game-stage {
+  scroll-margin-top: 12px;
+  border: 1px solid #e8def5;
+  border-radius: 22px;
+  overflow: hidden;
+  background: #f8f4ff;
+}
+
+.game-stage .three-scene {
+  height: clamp(180px, calc(100svh - 200px), 570px);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.game-stage .plate-players {
+  margin: 0;
+  padding: 10px;
+  gap: 10px;
+}
+
+.game-stage .plate-player {
+  padding: 10px;
+  border-radius: 14px;
+  box-shadow: none;
+  flex-wrap: wrap;
+}
+
+.game-stage .plate-player.is-yours {
+  transform: none;
+}
+
+.game-stage .plate-controls {
+  flex: 1;
+  flex-wrap: nowrap;
+}
+
+.game-stage .plate-controls button {
+  min-height: 48px;
+  flex: 1;
+  touch-action: none;
+  user-select: none;
+}
+
+.game-stage.is-playing .plate-players {
+  grid-template-columns: 1fr;
+}
+
+.game-stage.is-playing .plate-player:not(.is-yours) {
+  display: none;
+}
+
+@media (max-width: 680px) {
+  .game-stage .plate-players {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .game-stage .axis-icon {
+    display: none;
+  }
+
+  .game-stage .player-axis > div > span {
+    max-width: 120px;
+  }
+
+  .game-stage .plate-player {
+    gap: 8px;
+  }
+
+  .game-stage .join-button {
+    padding: 10px 6px;
+    font-size: 0.76rem;
+  }
+
+  .game-stage.is-playing .player-axis {
+    flex: 0 0 auto;
+  }
+
+  .game-stage.is-playing .player-axis > div > span {
+    display: none;
+  }
+
+  .game-stage.is-playing .plate-controls {
+    width: auto;
+  }
+}
