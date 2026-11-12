@@ -234,7 +234,10 @@ function App() {
     scene.background = new THREE.Color('#211c35')
 
     const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100)
-    camera.position.set(0, 0, 8)
+    // View from the near edge; screen-right stays aligned with world X.
+    camera.up.set(0, 0, 1)
+    camera.position.set(0, -4.2, 6.4)
+    camera.lookAt(0, 0, 0)
 
     const renderer = new THREE.WebGLRenderer({ antialias: true })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -359,10 +362,12 @@ function App() {
 
       camera.aspect = width / height
       camera.updateProjectionMatrix()
-      camera.position.z = Math.max(
-        3.8,
-        4.2 / (2 * Math.tan(Math.PI / 8) * (width / height)),
-      )
+      const verticalHalfFov = THREE.MathUtils.degToRad(camera.fov / 2)
+      const horizontalHalfFov = Math.atan(Math.tan(verticalHalfFov) * camera.aspect)
+      // Fit the board, walls and ball even when the plate is tilted.
+      const distance = 2.8 / Math.sin(Math.min(verticalHalfFov, horizontalHalfFov))
+      camera.position.set(0, -0.55 * distance, 0.835 * distance)
+      camera.lookAt(0, 0, 0)
       renderer.setSize(width, height)
     })
     resizeObserver.observe(container)

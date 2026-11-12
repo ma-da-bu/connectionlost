@@ -247,9 +247,12 @@ server.on('connection', (socket) => {
         ball.won ||
         players[data.axis]?.socket !== socket
       ) return
-      rotation[data.axis] = Math.max(
+      // Player axes describe ball movement, rather than Euler rotation axes.
+      const rotationAxis = data.axis === 'x' ? 'y' : 'x'
+      const direction = data.axis === 'x' ? data.direction : -data.direction
+      rotation[rotationAxis] = Math.max(
         -0.7,
-        Math.min(0.7, rotation[data.axis] + data.direction * Math.PI / 90),
+        Math.min(0.7, rotation[rotationAxis] + direction * Math.PI / 90),
       )
       sendSceneState()
       return
@@ -263,7 +266,9 @@ server.on('connection', (socket) => {
         players[data.axis]?.socket !== socket
       ) return
 
-      rotation[data.axis] = Math.max(-0.55, Math.min(0.55, data.angle))
+      const rotationAxis = data.axis === 'x' ? 'y' : 'x'
+      const angle = data.axis === 'x' ? data.angle : -data.angle
+      rotation[rotationAxis] = Math.max(-0.55, Math.min(0.55, angle))
       return
     }
 
