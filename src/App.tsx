@@ -13,6 +13,17 @@ type Axis = 'x' | 'y'
 
 type Players = Record<Axis, string | null>
 
+const tiltIntervalMs = 110
+const keyboardDirections: Record<Axis, ReadonlyMap<string, number>> = {
+  x: new Map([['ArrowLeft', -1], ['a', -1], ['ArrowRight', 1], ['d', 1]]),
+  y: new Map([['ArrowDown', -1], ['s', -1], ['ArrowUp', 1], ['w', 1]]),
+}
+
+function isTextEntry(target: EventTarget | null) {
+  return target instanceof HTMLElement &&
+    (target.isContentEditable || target.matches('input, textarea, select'))
+}
+
 type DeviceOrientationPermission = typeof DeviceOrientationEvent & {
   requestPermission?: () => Promise<string>
 }
@@ -101,7 +112,10 @@ function App() {
     socketRef.current = socket
 
     socket.onopen = () => setConnected(true)
-    socket.onclose = () => setConnected(false)
+    socket.onclose = () => {
+      setConnected(false)
+      setMyAxis(null)
+    }
 
     socket.onmessage = (event) => {
       try {
@@ -442,14 +456,83 @@ function App() {
     }))
   }
 
-  function tiltPlate(axis: Axis, direction: number) {
+  const tiltPlate = useCallback((axis: Axis, direction: number) => {
     if (
       myAxis !== axis ||
       socketRef.current?.readyState !== WebSocket.OPEN
     ) return
 
     socketRef.current.send(JSON.stringify({ type: 'plate-tilt', axis, direction }))
-  }
+  }, [myAxis])
+
+  useEffect(() => {
+    if (!connected || myAxis === null) return
+
+    const axis = myAxis
+    const directions = keyboardDirections[axis]
+    const heldKeys = new Map<string, number>()
+    let interval: number | null = null
+
+    function stop() {
+      heldKeys.clear()
+      if (interval !== null) {
+        window.clearInterval(interval)
+        interval = null
+      }
+    }
+
+    function tilt() {
+      if (tiltIntervalRef.current !== null) return
+
+      // Wenn beide Richtungen gedrückt sind, gilt die zuletzt gedrückte.
+      const direction = Array.from(heldKeys.values()).at(-1)
+      if (direction !== undefined) tiltPlate(axis, direction)
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      const direction = directions.get(event.key.length === 1 ? event.key.toLowerCase() : event.key)
+      if (
+        direction === undefined || isTextEntry(event.target) ||
+        event.altKey || event.ctrlKey || event.metaKey || event.isComposing
+      ) return
+
+      event.preventDefault()
+      if (event.repeat || heldKeys.has(event.code)) return
+
+      heldKeys.set(event.code, direction)
+      if (interval === null) {
+        tilt()
+        interval = window.setInterval(tilt, tiltIntervalMs)
+      }
+    }
+
+    function onKeyUp(event: KeyboardEvent) {
+      if (heldKeys.delete(event.code) && heldKeys.size === 0) stop()
+    }
+
+    function onFocusIn(event: FocusEvent) {
+      if (isTextEntry(event.target)) stop()
+    }
+
+    function onVisibilityChange() {
+      if (document.hidden) stop()
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', stop)
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+
+    return () => {
+      stop()
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', stop)
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [connected, myAxis, tiltPlate])
 
   function startTilting(axis: Axis, direction: number) {
     if (tiltIntervalRef.current !== null) {
@@ -457,7 +540,7 @@ function App() {
     }
     tiltIntervalRef.current = window.setInterval(() => {
       tiltPlate(axis, direction)
-    }, 110)
+    }, tiltIntervalMs)
   }
 
   function stopTilting() {
@@ -647,6 +730,14 @@ function App() {
             </div>
           </section>
         </div>
+
+        <p>
+          {myAxis === 'x'
+            ? 'Tastatur: ← / → oder A / D'
+            : myAxis === 'y'
+              ? 'Tastatur: ↑ / ↓ oder W / S'
+              : 'Tastatur nach Platzwahl: ← / → oder A / D für X, ↑ / ↓ oder W / S für Y'}
+        </p>
 
         <div className={won ? 'game-status game-won' : 'game-status'} role="status" aria-live="polite">
           <span>
